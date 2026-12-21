@@ -117,7 +117,7 @@ textarea{min-height:220px;font-size:14px;line-height:1.5}
      <div class="level" id="level"></div>
     </div>
     <div class="legend"><span id="lmin"></span><div class="bar" id="lbar"></div><span id="lmax"></span></div>
-    <div class="hint" data-ar="اسحب لتحريك الخريطة، وكبّر بالإصبعين أو بالأزرار. اضغط على أي مربع لترى تفاصيله." data-en="Drag to move the map, pinch or use the buttons to zoom. Tap any box to see its details."></div>
+    <div class="hint" data-ar="المربعات الوردية المرقّمة = أفضل 20 موقعاً. الدوائر الداكنة = المناطق. اسحب لتحريك الخريطة، وكبّر بالإصبعين أو بالأزرار، واضغط على أي مربع لترى تفاصيله." data-en="Numbered pink squares = the best 20 spots. Dark circles = zones. Drag to move the map, pinch or use the buttons to zoom, and tap any box to see its details."></div>
    </div>
    <section class="detail" id="detail" aria-live="polite"></section>
   </div>
@@ -133,6 +133,8 @@ textarea{min-height:220px;font-size:14px;line-height:1.5}
    <div class="panel" id="p-top">
     <label class="f" for="port" data-ar="ميناء الانطلاق (للمسافة والاتجاه)" data-en="Your landing site (for distance and direction)"></label>
     <select id="port"></select>
+    <label class="f" for="scope" data-ar="أين تبحث" data-en="Where to look"></label>
+    <select id="scope"></select>
     <button class="btn" id="geo" style="width:100%;margin-top:6px" data-ar="استخدم موقعي الحالي" data-en="Use my current position"></button>
     <p class="note" id="geoNote"></p>
     <div id="toplist" style="margin-top:8px"></div>
@@ -233,7 +235,7 @@ let PORTS=[['بئر علي','Bir Ali',14.01,48.33],['المكلا','Mukalla',14.
 const REGS=[['شبوة','Shabwa'],['حضرموت','Hadramout'],['المهرة الغربية','Al-Mahrah West'],['المهرة الشرقية','Al-Mahrah East']];
 const FISH=[['ماكريل (باغة)','Mackerel'],['سردين','Sardine'],['تونة','Tuna'],['أخرى','Other']];
 const GEAR=[['شباك خيشومية','Gill net'],['شباك تطويق','Ring / purse seine'],['خيوط وسنانير','Hook and line'],['أخرى','Other']];
-const DEF={preset:'mack',sMin:26,sMax:30,cMin:0.2,cMax:1.0,rel:false,front:0.04,cfront:0.025,thr:60,maxDist:150,maxDep:1000,spacing:8,maxPort:100,regs:[1,1,1,1],port:1,minCells:6,topN:10};
+const DEF={preset:'mack',sMin:26,sMax:30,cMin:0.2,cMax:1.0,rel:false,front:0.04,cfront:0.025,thr:60,maxDist:150,maxDep:1000,spacing:15,maxPort:400,regs:[1,1,1,1],port:1,minCells:6,topN:20};
 let S=JSON.parse(JSON.stringify(DEF));
 let D=null,G=null,layer='score',tab='top',sel=-1;
 // ---------- data ----------
@@ -296,7 +298,9 @@ function dm(v,pos,neg){const s=v<0?neg:pos;v=Math.abs(v);const d=Math.floor(v),m
 const pos=k=>{const[la,lo]=ll(k);return `${dm(la+D.step/2,'N','S')} ${dm(lo+D.step/2,'E','W')}`};
 const boxId=k=>{const i=k%D.nx,j=(k-i)/D.nx;return `${String(i+1).padStart(3,'0')}-${String(j+1).padStart(3,'0')}`};
 const portName=p=>PORTS[p][lang==='ar'?0:1];
-function fromPort(k){const[la,lo]=ll(k),c=[la+D.step/2,lo+D.step/2],p=[PORTS[S.port][2],PORTS[S.port][3]];const b=brg(p,c);return {d:Math.round(km(p,c)),b:Math.round(b),n:dirName(b)}}
+function fromPort(k,own){const[la,lo]=ll(k),c=[la+D.step/2,lo+D.step/2];let q=S.port;
+ if(!own&&S.maxPort>=400&&S.port<9){let best=1e9;PORTS.forEach((P_,i)=>{if(i>8)return;const d=km([P_[2],P_[3]],c);if(d<best){best=d;q=i}})}
+ const p=[PORTS[q][2],PORTS[q][3]];const b=brg(p,c);return {d:Math.round(km(p,c)),b:Math.round(b),n:dirName(b),p:q,name:portName(q)}}
 function moon(date){const age=((date-Date.UTC(2000,0,6,18,14))/864e5%29.530588+29.530588)%29.530588;const ill=Math.round((1-Math.cos(2*Math.PI*age/29.530588))/2*100);
  const names=[['محاق','New moon'],['هلال متزايد','Waxing crescent'],['تربيع أول','First quarter'],['أحدب متزايد','Waxing gibbous'],['بدر','Full moon'],['أحدب متناقص','Waning gibbous'],['تربيع أخير','Last quarter'],['هلال متناقص','Waning crescent']];
  const i=Math.floor((age/29.530588*8+0.5))%8;return {name:names[i][lang==='ar'?0:1],ill,age:Math.round(age)}}
@@ -383,7 +387,7 @@ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',e=>{P.de
 function select(k,zoom){sel=k;if(zoom){const i=k%D.nx,j=(k-i)/D.nx;V.s=Math.max(V.s,s0*10);V.ox=W/2-(i+.5)*V.s;V.oy=H/2-(D.ny-j-.5)*V.s;clamp()}draw();detail();lists();cform()}
 function detail(){const el=$('detail');if(sel<0){el.innerHTML=`<h3>${L('اضغط على مربع في الخريطة','Tap a box on the map')}</h3><p class="note">${L('ستظهر هنا حرارته والكلوروفيل والعمق والمسافة من ميناءك ودرجة الثقة.','Its temperature, chlorophyll, depth, distance from your landing site and confidence will show here.')}</p>`;return}
  const k=sel;if(G.land[k]){el.innerHTML=`<h3>${L('هذا المربع يابسة','This box is land')}</h3>`;return}
- const c=conf(k),fp=fromPort(k),zq=G.zid[k],m=moon(new Date()),dep=G.dep[k],chl=G.chl[k],r=G.reg[k];
+ const c=conf(k),fp=fromPort(k,true),zq=G.zid[k],m=moon(new Date()),dep=G.dep[k],chl=G.chl[k],r=G.reg[k];
  const cell=(a,b)=>`<div><span>${a}</span><strong>${b}</strong></div>`;
  el.innerHTML=`<div class="top"><div><h3>${L('مربع','Box')} <span class="ltr">${boxId(k)}</span>${zq>=0?` · ${L('ضمن المنطقة','in zone')} ${zq+1}`:''}</h3><div class="ltr" style="font-size:20px;font-weight:800">${pos(k)}</div></div>
  <div><span class="conf ${c.cls}">${L('الثقة','Confidence')}: ${c.txt}</span><div class="note" style="max-width:32ch">${c.why}</div></div></div>
@@ -415,23 +419,23 @@ async function history(k){const el=$('hist');el.innerHTML=`<p class="note">${L('
    <p class="note">${L('الخط الوردي: حرارة البحر. الأخضر: الكلوروفيل (الفجوات = غيوم).','Pink line: sea temperature. Green: chlorophyll (gaps = cloud).')}</p>`}
  catch(e){el.innerHTML=`<p class="note">${L('لم يُحمَّل السجل.','The record could not load.')}</p>`}}
 function lists(){
- $('toplist').innerHTML=G.top.length?G.top.map((k,q)=>{const fp=fromPort(k),c=conf(k);return `<div class="item${k===sel?' on':''}" tabindex="0" data-k="${k}"><div class="num">${q+1}</div><div><b>${fp.d} km ${fp.n} ${L('من','of')} ${esc(portName(S.port))}</b><small class="ltr" style="text-align:start">${pos(k)}</small><small>${L('التقييم','Score')} ${Math.round(G.sc[k])} · ${L('الثقة','confidence')} <span class="${c.cls}">${c.txt}</span> · ${REGS[G.reg[k]][lang==='ar'?0:1]}</small></div></div>`}).join(''):`<p class="note">${L('لا توجد مربعات تتجاوز الحد بهذه الإعدادات. خفّض أقل تقييم أو اسمح بمسافة أبعد من ميناءك.','No boxes pass with these settings. Lower the zone score or allow a longer distance from your landing site.')}</p>`;
+ $('toplist').innerHTML=G.top.length?G.top.map((k,q)=>{const fp=fromPort(k),c=conf(k);return `<div class="item${k===sel?' on':''}" tabindex="0" data-k="${k}"><div class="num">${q+1}</div><div><b>${fp.d} km ${fp.n} ${L('من','of')} ${esc(fp.name)}</b><small class="ltr" style="text-align:start">${pos(k)}</small><small>${L('التقييم','Score')} ${Math.round(G.sc[k])} · ${L('الثقة','confidence')} <span class="${c.cls}">${c.txt}</span> · ${REGS[G.reg[k]][lang==='ar'?0:1]}</small></div></div>`}).join(''):`<p class="note">${L('لا توجد مربعات تتجاوز الحد بهذه الإعدادات. خفّض أقل تقييم أو اسمح بمسافة أبعد من ميناءك.','No boxes pass with these settings. Lower the zone score or allow a longer distance from your landing site.')}</p>`;
  $('zonesNote').textContent=L(`${G.Z.length} منطقة، مرتبة بالتقييم والحجم. اضغط لتكبيرها ثم اختر أفضل مربع فيها.`,`${G.Z.length} zones, ranked by score and size. Tap one to zoom in, then pick its best box.`);
- $('zonelist').innerHTML=G.Z.map((z,q)=>{const fp=fromPort(z.best);return `<div class="item zn${q===selZone()?' on':''}" tabindex="0" data-z="${q}"><div class="num">${q+1}</div><div><b>${fp.d} km ${fp.n} ${L('من','of')} ${esc(portName(S.port))}</b><small>${L('متوسط','Mean')} ${Math.round(z.mean)} · ${L('أفضل مربع','best box')} ${Math.round(z.max)} · ${L('نحو','about')} <span class="ltr">${Math.round(z.n*3.9)} km²</span> · ${REGS[G.reg[z.best]][lang==='ar'?0:1]}</small></div></div>`}).join('');
+ $('zonelist').innerHTML=G.Z.map((z,q)=>{const fp=fromPort(z.best);return `<div class="item zn${q===selZone()?' on':''}" tabindex="0" data-z="${q}"><div class="num">${q+1}</div><div><b>${fp.d} km ${fp.n} ${L('من','of')} ${esc(fp.name)}</b><small>${L('متوسط','Mean')} ${Math.round(z.mean)} · ${L('أفضل مربع','best box')} ${Math.round(z.max)} · ${L('نحو','about')} <span class="ltr">${Math.round(z.n*3.9)} km²</span> · ${REGS[G.reg[z.best]][lang==='ar'?0:1]}</small></div></div>`}).join('');
  for(const el of document.querySelectorAll('#toplist .item')){const f=()=>select(+el.dataset.k,true);el.onclick=f;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();f()}}}
  for(const el of document.querySelectorAll('#zonelist .item')){const f=()=>{const z=G.Z[+el.dataset.z];sel=z.best;focus(...z.bb);detail();lists();cform()};el.onclick=f;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();f()}}}
  shareLinks()}
-function topText(n){const m=moon(new Date());const head=L(`أفضل ${n} مواقع للسمك السطحي الصغير (تجريبي)\nحرارة البحر: ${fmtDate(D.sstDate)} · الكلوروفيل: ${fmtDate(D.chlStart)} – ${fmtDate(D.chlEnd)}\nالمسافة والاتجاه من ${portName(S.port)} · القمر: ${m.name}`,`Top ${n} small-fish spots (test)\nSea temperature: ${fmtDate(D.sstDate)} · Chlorophyll: ${fmtDate(D.chlStart)} – ${fmtDate(D.chlEnd)}\nDistance and direction from ${portName(S.port)} · Moon: ${m.name}`);
- const rows=G.top.slice(0,n).map((k,q)=>{const fp=fromPort(k),c=conf(k);return `${q+1}) ${pos(k)}\n   ${fp.d} km ${fp.n} (${fp.b}°) · ${L('تقييم','score')} ${Math.round(G.sc[k])} · ${L('ثقة','confidence')} ${c.txt}`});
+function topText(n){const m=moon(new Date());const head=L(`أفضل ${n} مواقع للسمك السطحي الصغير (تجريبي)\nحرارة البحر: ${fmtDate(D.sstDate)} · الكلوروفيل: ${fmtDate(D.chlStart)} – ${fmtDate(D.chlEnd)}\n${S.maxPort>=400?'المسافة والاتجاه من أقرب ميناء':'المسافة والاتجاه من '+portName(S.port)} · القمر: ${m.name}`,`Top ${n} small-fish spots (test)\nSea temperature: ${fmtDate(D.sstDate)} · Chlorophyll: ${fmtDate(D.chlStart)} – ${fmtDate(D.chlEnd)}\n${S.maxPort>=400?'Distance and direction from the nearest landing site':'Distance and direction from '+portName(S.port)} · Moon: ${m.name}`);
+ const rows=G.top.slice(0,n).map((k,q)=>{const fp=fromPort(k),c=conf(k);return `${q+1}) ${pos(k)}\n   ${fp.d} km ${fp.n} ${L('من','from')} ${fp.name} (${fp.b}°) · ${L('تقييم','score')} ${Math.round(G.sc[k])} · ${L('ثقة','confidence')} ${c.txt}`});
  return head+'\n\n'+rows.join('\n')+'\n\n'+L('تقدير من صور الأقمار الصناعية، ليس مشاهدة للسمك. راجع حالة البحر قبل الخروج.','Estimate from satellite images, not a fish sighting. Check sea conditions before going out.')}
 function shareLinks(){$('wa').href='https://wa.me/?text='+encodeURIComponent(topText(5));
- const z=G.Z.slice(0,5).map((zn,q)=>{const fp=fromPort(zn.best);return `${L('منطقة','Zone')} ${q+1}: ${fp.d} km ${fp.n} · ${L('متوسط','mean')} ${Math.round(zn.mean)} · ${L('أفضل مربع','best box')} ${pos(zn.best)}`}).join('\n');
- $('sheet').value=topText(Math.min(10,G.top.length))+'\n\n'+L('أكبر المناطق:','Main zones:')+'\n'+z}
+ const z=G.Z.slice(0,5).map((zn,q)=>{const fp=fromPort(zn.best);return `${L('منطقة','Zone')} ${q+1}: ${fp.d} km ${fp.n} ${L('من','from')} ${fp.name} · ${L('متوسط','mean')} ${Math.round(zn.mean)} · ${L('أفضل مربع','best box')} ${pos(zn.best)}`}).join('\n');
+ $('sheet').value=topText(Math.min(20,G.top.length))+'\n\n'+L('أكبر المناطق:','Main zones:')+'\n'+z}
 $('sheetBtn').onclick=()=>{$('sheetBox').hidden=!$('sheetBox').hidden};
 $('copySheet').onclick=async()=>{const t=$('sheet');try{await navigator.clipboard.writeText(t.value);$('copySheet').textContent=L('تم النسخ','Copied')}catch(_){t.focus();t.select();$('copySheet').textContent=L('النص محدد، انسخه يدوياً','Text selected, copy it by hand')}};
 function cform(){$('cBox').value=sel>=0&&!G.land[sel]?`${boxId(sel)} · ${pos(sel)}`:L('لم تختر مربعاً بعد','No box chosen yet');
  const f=FISH[+$('cFish').value||0][lang==='ar'?0:1],g=GEAR[+$('cGear').value||0][lang==='ar'?0:1],kg=$('cKg').value,hr=$('cHr').value;let where='–';
- if(sel>=0&&!G.land[sel]){const fp=fromPort(sel);where=$('cHide').checked?`${REGS[G.reg[sel]][lang==='ar'?0:1]} · ${L('على بعد نحو','about')} ${Math.round(fp.d/10)*10} km ${L('من','from')} ${portName(S.port)}`:`${boxId(sel)} · ${pos(sel)}`}
+ if(sel>=0&&!G.land[sel]){const fp=fromPort(sel,true);where=$('cHide').checked?`${REGS[G.reg[sel]][lang==='ar'?0:1]} · ${L('على بعد نحو','about')} ${Math.round(fp.d/10)*10} km ${L('من','from')} ${portName(S.port)}`:`${boxId(sel)} · ${pos(sel)}`}
  const t=L(`بلاغ صيد\nالتاريخ: ${$('cDate').value||'–'}\nالموقع: ${where}\nالنوع: ${f}\nالكمية: ${kg||'–'} كغ\nساعات الصيد: ${hr||'–'}\nالأداة: ${g}\nضمن مربع مقترح: ${sel>=0&&G.top.includes(sel)?'نعم':'لا'}`,`Catch report\nDate: ${$('cDate').value||'–'}\nPlace: ${where}\nSpecies: ${f}\nCatch: ${kg||'–'} kg\nHours fishing: ${hr||'–'}\nGear: ${g}\nIn a suggested box: ${sel>=0&&G.top.includes(sel)?'yes':'no'}`);
  $('cText').textContent=t;$('cWa').href='https://wa.me/?text='+encodeURIComponent(t)}
 for(const id of['cDate','cFish','cKg','cHr','cGear','cHide'])$(id).addEventListener('input',cform);
@@ -447,6 +451,7 @@ $('rel').onchange=()=>{S.rel=$('rel').checked;changed()};
 for(const id of['front','thr','maxDist','maxDep','spacing','maxPort'])$(id).addEventListener('input',()=>{S[id]=+$(id).value;changed()});
 $('port').onchange=()=>{S.port=+$('port').value;changed()};
 $('preset').onchange=()=>{const v=$('preset').value;S.preset=v;if(v==='mack'){Object.assign(S,{sMin:26,sMax:30,cMin:0.2,cMax:1.0})}fill();changed()};
+$('scope').onchange=()=>{S.maxPort=+$('scope').value;$('maxPort').value=S.maxPort;changed()};
 $('reset').onclick=()=>{S=JSON.parse(JSON.stringify(DEF));fill();changed()};
 // ---------- tabs, i18n ----------
 function setTab(t){tab=t;document.querySelectorAll('.tabs .btn').forEach(b=>{const on=b.dataset.tab===t;b.setAttribute('aria-pressed',on);b.setAttribute('aria-selected',on)});for(const p of['top','zones','set','catch'])$('p-'+p).hidden=p!==t}
@@ -456,6 +461,7 @@ function texts(){document.documentElement.lang=lang;document.documentElement.dir
  document.querySelectorAll('[data-ar]').forEach(e=>e.textContent=e.dataset[lang]);$('langBtn').textContent=lang==='ar'?'English':'العربية';
  $('layers').innerHTML=Object.entries(LAYERS).map(([k,v])=>`<button class="btn" data-l="${k}" aria-pressed="${k===layer}">${v[lang]}</button>`).join('');document.querySelectorAll('#layers .btn').forEach(b=>b.onclick=()=>setLayer(b.dataset.l));
  const pv=$('port').value;$('port').innerHTML=PORTS.map((p,q)=>`<option value="${q}">${esc(p[lang==='ar'?0:1])}</option>`).join('');$('port').value=pv||S.port;
+ $('scope').innerHTML=`<option value="400">${L('أفضل 20 في الخريطة كلها','Best 20 on the whole map')}</option><option value="100">${L('أفضل 20 قرب ميناءك (حتى 100 كم)','Best 20 near your landing site (up to 100 km)')}</option><option value="50">${L('أفضل 20 قرب ميناءك (حتى 50 كم)','Best 20 near your landing site (up to 50 km)')}</option>`;$('scope').value=[400,100,50].includes(S.maxPort)?String(S.maxPort):'400';
  $('preset').innerHTML=`<option value="mack">${L('ماكريل (الإعداد الأصلي)','Mackerel (default)')}</option><option value="custom">${L('مخصص','Custom')}</option>`;$('preset').value=S.preset;
  $('regs').innerHTML=REGS.map((r,q)=>`<label class="chk"><input type="checkbox" data-q="${q}" ${S.regs[q]?'checked':''}> ${r[lang==='ar'?0:1]}</label>`).join('');
  document.querySelectorAll('#regs input').forEach(c=>c.onchange=()=>{S.regs[+c.dataset.q]=c.checked?1:0;changed()});
@@ -486,7 +492,7 @@ $('geo').onclick=()=>{if(!navigator.geolocation){$('geoNote').textContent=L('ا�
  navigator.geolocation.getCurrentPosition(p=>{const e=['موقعي الحالي','My position',p.coords.latitude,p.coords.longitude];if(PORTS.length>9)PORTS[9]=e;else PORTS.push(e);S.port=9;texts();$('port').value=9;$('geoNote').textContent=L('المسافات الآن من موقعك. لا يُرسَل موقعك إلى أي مكان.','Distances are now from your position. Your position is not sent anywhere.');changed()},
   ()=>{$('geoNote').textContent=L('لم نتمكن من معرفة موقعك. تأكد من السماح بالموقع للمتصفح.','Could not get your position. Check that the browser is allowed to use location.')},{enableHighAccuracy:true,timeout:15000})};
 $('langBtn').onclick=()=>{lang=lang==='ar'?'en':'ar';texts()};
-addEventListener('claude:export',e=>e.detail.setRows('#toplist',G?G.top.map((k,q)=>{const fp=fromPort(k);return {Rank:q+1,Box:boxId(k),Position:pos(k),'From port':portName(S.port),'Distance km':fp.d,'Bearing deg':fp.b,Score:Math.round(G.sc[k]),'SST C':+G.sst[k].toFixed(2),'Chl mg/m3':isFinite(G.chl[k])?+G.chl[k].toFixed(3):'',Confidence:conf(k).txt}}):[]));
+addEventListener('claude:export',e=>e.detail.setRows('#toplist',G?G.top.map((k,q)=>{const fp=fromPort(k);return {Rank:q+1,Box:boxId(k),Position:pos(k),'From port':fp.name,'Distance km':fp.d,'Bearing deg':fp.b,Score:Math.round(G.sc[k]),'SST C':+G.sst[k].toFixed(2),'Chl mg/m3':isFinite(G.chl[k])?+G.chl[k].toFixed(3):'',Confidence:conf(k).txt}}):[]));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(G){buildImage();draw()}});
 new MutationObserver(()=>{if(G){buildImage();draw()}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 addEventListener('resize',()=>{if(G){size();draw()}});
