@@ -59,6 +59,10 @@ def get(url, tries=6):
                 except Exception:
                     pass
             print(f"try {i + 1} failed for {url[:90]}...: {e}{body}", file=sys.stderr)
+            if getattr(e, "code", None) == 403:
+                # NOAA has put this runner's shared address on its block list; repeating the
+                # same request only keeps it there. Give up for this run.
+                break
             time.sleep(min(90, 15 * (i + 1)))
     raise SystemExit(f"Could not fetch {url}")
 
