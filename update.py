@@ -21,6 +21,9 @@ CHL_ID, CHL_VAR = "erdMH1chla8day_R2022NRT", "chlorophyll"
 CHLD_ID = "erdMH1chla1day_R2022NRT"            # NOAA/NASA MODIS daily (holes under cloud)
 COP_PRODUCT = "OCEANCOLOUR_GLO_BGC_L4_NRT_009_102"
 COP_DATASET = "cmems_obs-oc_glo_bgc-plankton_nrt_l4-gapfree-multi-4km_P1D"   # gap-free daily
+PHY_PRODUCT = "GLOBAL_ANALYSISFORECAST_PHY_001_024"
+PHY_CUR = "cmems_mod_glo_phy-cur_anfc_0.083deg_P1D-m"    # daily mean currents, 10-day forecast
+CUR_SCALE = 0.02    # m/s per step in currents.json (int8, -128 = no data)
 # chlorophyll source codes per box: 0 none/land, 1 NOAA daily (newest day), 2 NOAA daily (day before),
 # 3 Copernicus gap-free, 4 NOAA 8-day average
 KEEP_DAYS = 35
@@ -149,6 +152,92 @@ def copernicus_chl(glat, glon):
     return None, None
 
 
+def currents(static):
+    """Surface currents from the Copernicus global ocean model: yesterday plus the 10-day
+    forecast. Written to docs/currents.json on the model's own 1/12 degree grid."""
+    if not os.environ.get("COPERNICUSMARINE_SERVICE_USERNAME"):
+        print("Currents: no Copernicus login saved, skipped.")
+        return None
+    import copernicusmarine
+    ds_id = PHY_CUR
+    try:
+        cat = copernicusmarine.describe(product_id=PHY_PRODUCT, disable_progress_bar=True)
+        ids = [d.dataset_id for p in cat.products for d in p.datasets]
+        pick = [i for i in ids if "-cur_" in i and "P1D" in i]
+        if pick:
+            ds_id = pick[0]
+    except Exception as e:
+        print(f"Currents describe failed ({e}); using {ds_id}")
+    nx, ny, step = static["nx"], static["ny"], static["step"]
+    lo0, la0 = static["lon0"] - 0.1, static["lat0"] - 0.1
+    lo1, la1 = static["lon0"] + step * nx + 0.1, static["lat0"] + step * ny + 0.1
+    now = datetime.now(timezone.utc)
+    ds = copernicusmarine.open_dataset(
+        dataset_id=ds_id, variables=["uo", "vo"],
+        minimum_longitude=lo0, maximum_longitude=lo1, minimum_latitude=la0, maximum_latitude=la1,
+        minimum_depth=0, maximum_depth=1,
+        start_datetime=(now - timedelta(days=1)).strftime("%Y-%m-%dT00:00:00"),
+        end_datetime=(now + timedelta(days=11)).strftime("%Y-%m-%dT23:59:59"))
+    if "depth" in ds.dims:
+        ds = ds.isel(depth=0)
+    ds = ds.sortby("latitude").sortby("longitude")
+    lat = ds["latitude"].values; lon = ds["longitude"].values
+    days, us, vs = [], [], []
+    for k in range(ds.sizes["time"]):
+        u = ds["uo"].isel(time=k).values.astype(float)
+        v = ds["vo"].isel(time=k).values.astype(float)
+        if np.isfinite(u).mean() < 0.3:
+            continue
+        def enc(a):
+            q = np.where(np.isfinite(a), np.clip(np.round(a / CUR_SCALE), -127, 127), -128).astype(np.int8)
+            return base64.b64encode(q.tobytes()).decode()
+        days.append(str(np.datetime_as_string(ds["time"].values[k], unit="D")))
+        us.append(enc(u)); vs.append(enc(v))
+    if not days:
+        print("Currents: no usable days.")
+        return None
+    sp = np.hypot(ds["uo"].values, ds["vo"].values)
+    print(f"Currents {ds_id}: {days[0]} to {days[-1]}, grid {len(lon)} x {len(lat)}, "
+          f"speed median {np.nanmedian(sp):.2f} m/s, max {np.nanmax(sp):.2f} m/s")
+    return dict(dataset=ds_id, lon0=round(float(lon[0]), 5), lat0=round(float(lat[0]), 5),
+                dlon=round(float(lon[1] - lon[0]), 6), dlat=round(float(lat[1] - lat[0]), 6),
+                nx=int(len(lon)), ny=int(len(lat)), scale=CUR_SCALE, days=days, u=us, v=vs,
+                fetchedAt=now.strftime("%Y-%m-%dT%H:%MZ"))
+
+
+def currents_due(path):
+    """Copernicus issues the forecast once a day around 12:00 UTC; fetch once after 14:00 UTC."""
+    if not os.environ.get("COPERNICUSMARINE_SERVICE_USERNAME"):
+        return False
+    if not os.path.exists(path):
+        return True
+    try:
+        got = json.load(open(path)).get("fetchedAt", "")
+    except Exception:
+        return True
+    now = datetime.now(timezone.utc)
+    mark = now.replace(hour=14, minute=0, second=0, microsecond=0)
+    if now < mark:
+        mark -= timedelta(days=1)
+    return got < mark.strftime("%Y-%m-%dT%H:%MZ")
+
+
+def update_currents(static, force=False):
+    path = os.path.join(DOCS, "currents.json")
+    if not (force or currents_due(path)):
+        print("Currents: up to date.")
+        return
+    try:
+        cur = currents(static)
+    except Exception as e:
+        print(f"Currents failed: {e}")
+        return
+    if cur:
+        with open(path, "w") as f:
+            json.dump(cur, f, separators=(",", ":"))
+        print("Wrote currents.json")
+
+
 def blend_chl(land, d1, d2, cop, c8):
     """Pick per box: NOAA daily, NOAA day before, Copernicus (matched to NOAA), NOAA 8-day."""
     src = np.zeros(land.shape, np.uint8)
@@ -218,6 +307,7 @@ def main(force=False):
     with open(os.path.join(DOCS, "status.json"), "w") as f:
         json.dump({"checkedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
                    "noaaSstTime": sst_t, "noaaChlTime": chl_t}, f)
+    update_currents(static, force)
     try:
         dtime = times(CHLD_ID, 1)[-1][:10]
     except SystemExit:
