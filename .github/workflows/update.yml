@@ -9,6 +9,10 @@ on:
         description: "Rebuild even if NOAA has nothing new"
         type: boolean
         default: false
+      check_backup:
+        description: "Only test the backup sea temperature (changes nothing)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -31,7 +35,7 @@ jobs:
         env:
           COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
           COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
-        run: python update.py ${{ github.event.inputs.force == 'true' && '--force' || '' }}
+        run: python update.py ${{ github.event.inputs.force == 'true' && '--force' || '' }} ${{ github.event.inputs.check_backup == 'true' && '--check-backup' || '' }}
       - name: Save the new data
         run: |
           git config user.name "map-updater"

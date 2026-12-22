@@ -13,6 +13,7 @@ import base64, csv, io, json, math, os, sys, time, urllib.request
 from datetime import datetime, timezone, timedelta
 import numpy as np
 from tuna_update import update_tuna
+from sea_state import update_sea
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.join(HERE, "docs")
@@ -22,6 +23,8 @@ CHL_ID, CHL_VAR = "erdMH1chla8day_R2022NRT", "chlorophyll"
 CHLD_ID = "erdMH1chla1day_R2022NRT"            # NOAA/NASA MODIS daily (holes under cloud)
 COP_PRODUCT = "OCEANCOLOUR_GLO_BGC_L4_NRT_009_102"
 COP_DATASET = "cmems_obs-oc_glo_bgc-plankton_nrt_l4-gapfree-multi-4km_P1D"   # gap-free daily
+OSTIA_PRODUCT = "SST_GLO_SST_L4_NRT_OBSERVATIONS_010_001"
+OSTIA_DS = "METOFFICE-GLO-SST-L4-NRT-OBS-SST-V2"      # backup sea temperature, daily, 0.05 degree
 PHY_PRODUCT = "GLOBAL_ANALYSISFORECAST_PHY_001_024"
 PHY_CUR = "cmems_mod_glo_phy-cur_anfc_0.083deg_P1D-m"    # daily mean currents, 10-day forecast
 CUR_SCALE = 0.02    # m/s per step in currents.json (int8, -128 = no data)
@@ -253,6 +256,102 @@ def update_currents(static, force=False):
         print("Wrote currents.json")
 
 
+def ostia_sst(glat, glon):
+    """Backup sea temperature: Met Office OSTIA daily analysis from Copernicus Marine."""
+    if not os.environ.get("COPERNICUSMARINE_SERVICE_USERNAME"):
+        return None, None
+    try:
+        import copernicusmarine
+        cands = [OSTIA_DS]
+        try:
+            cat = copernicusmarine.describe(product_id=OSTIA_PRODUCT, disable_progress_bar=True)
+            ids = [d.dataset_id for p in cat.products for d in p.datasets]
+            cands += [i for i in ids if i != OSTIA_DS and "SST" in i.upper() and "ANOM" not in i.upper()]
+        except Exception as e:
+            print(f"OSTIA describe failed ({e})")
+        now = datetime.now(timezone.utc)
+        for ds_id in cands:
+            try:
+                ds = copernicusmarine.open_dataset(
+                    dataset_id=ds_id, variables=["analysed_sst"],
+                    minimum_longitude=float(glon[0]) - 0.1, maximum_longitude=float(glon[-1]) + 0.1,
+                    minimum_latitude=float(glat[0]) - 0.1, maximum_latitude=float(glat[-1]) + 0.1,
+                    start_datetime=(now - timedelta(days=6)).strftime("%Y-%m-%dT00:00:00"),
+                    end_datetime=now.strftime("%Y-%m-%dT23:59:59"))
+            except Exception as e:
+                print(f"OSTIA: {ds_id} not usable ({str(e)[:120]})")
+                continue
+            da = ds["analysed_sst"]
+            for k in range(da.sizes["time"] - 1, -1, -1):
+                sl = da.isel(time=k)
+                v = sl.values.astype(float)
+                if np.isfinite(v).mean() > 0.5:
+                    if np.nanmean(v) > 100:
+                        v = v - 273.15
+                    day = str(np.datetime_as_string(sl["time"].values, unit="D"))
+                    L_, O_ = np.meshgrid(sl["latitude"].values, sl["longitude"].values, indexing="ij")
+                    print(f"OSTIA backup sea temperature for {day} ({ds_id})")
+                    return to_grid(L_.ravel(), O_.ravel(), v.ravel(), glat, glon), day
+        print("OSTIA: no usable day.")
+    except Exception as e:
+        print(f"OSTIA failed: {e}")
+    return None, None
+
+
+def backup_build(static, old, path):
+    """When NOAA refuses: rebuild the map from Copernicus only (OSTIA temperature + gap-free
+    chlorophyll), but only if OSTIA has a newer day than the map already shows."""
+    nx, ny, step = static["nx"], static["ny"], static["step"]
+    glon = np.round(static["lon0"] + step * np.arange(nx), 4)
+    glat = np.round(static["lat0"] + step * np.arange(ny), 4)
+    land = np.frombuffer(base64.b64decode(static["land"]), np.uint8).reshape(ny, nx).astype(bool)
+    sst, sday = ostia_sst(glat, glon)
+    if sst is None:
+        return False
+    if old.get("sstDate") and sday <= old["sstDate"]:
+        print(f"OSTIA {sday} is not newer than the map's {old['sstDate']}; keeping the map.")
+        return False
+    sst[land] = np.nan
+    if np.isfinite(sst[~land]).mean() < 0.9:
+        print("OSTIA grid has too many gaps; keeping the map.")
+        return False
+    data = dict(old)
+    cop, cday = copernicus_chl(glat, glon)
+    if cop is not None:
+        chl, src, agree, off = blend_chl(land, None, None, cop, None)
+        s_, c_ = encode(sst, chl, land)
+        data.update(chl=c_, chlSrcGrid=b64(src), chlAgree=b64(agree), copDate=cday, copOffset=0.0)
+    else:
+        s_ = encode(sst, np.full(sst.shape, np.nan), land)[0]
+    now = datetime.now(timezone.utc)
+    data.update(sst=s_, sstDate=sday, sstTime=f"{sday}T00:00:00Z OSTIA", sstBackup=True,
+                sstSrc=f"Met Office OSTIA via Copernicus Marine ({OSTIA_DS})",
+                updatedAt=now.strftime("%Y-%m-%dT%H:%MZ"), copCheckedToday=now.strftime("%Y-%m-%d"))
+    with open(path, "w") as f:
+        json.dump(data, f, separators=(",", ":"))
+    write_history(data, sday)
+    print(f"Wrote backup data for {sday} from Copernicus (NOAA unreachable).")
+    return True
+
+
+def write_history(data, day):
+    hist = os.path.join(DOCS, "history")
+    os.makedirs(hist, exist_ok=True)
+    with open(os.path.join(hist, f"{day}.json"), "w") as f:
+        json.dump({k: data[k] for k in ("sst", "chl", "chlSrcGrid", "sstDate", "chlStart", "chlEnd")}, f, separators=(",", ":"))
+    cutoff = (datetime.fromisoformat(day) - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
+    days = []
+    for name in sorted(os.listdir(hist)):
+        if name.endswith(".json") and name != "index.json":
+            if name[:10] < cutoff:
+                os.remove(os.path.join(hist, name))
+            else:
+                days.append(name[:10])
+    with open(os.path.join(hist, "index.json"), "w") as f:
+        json.dump({"days": days}, f)
+    print(f"History has {len(days)} days.")
+
+
 def blend_chl(land, d1, d2, cop, c8):
     """Pick per box: NOAA daily, NOAA day before, Copernicus (matched to NOAA), NOAA 8-day."""
     src = np.zeros(land.shape, np.uint8)
@@ -261,7 +360,7 @@ def blend_chl(land, d1, d2, cop, c8):
     offset = 0.0
     if cop is not None:
         ref = d1 if d1 is not None else c8
-        both = np.isfinite(ref) & np.isfinite(cop) & ~land & (ref > 0) & (cop > 0)
+        both = (np.isfinite(ref) & np.isfinite(cop) & ~land & (ref > 0) & (cop > 0)) if ref is not None else np.zeros(land.shape, bool)
         if both.sum() >= 50:
             offset = float(np.clip(np.median(np.log10(ref[both]) - np.log10(cop[both])), -0.3, 0.3))
         cop = cop * 10 ** offset
@@ -329,6 +428,9 @@ def main(force=False):
                        "noaaSstTime": old.get("sstTime"), "noaaChlTime": old.get("chlTime")}, f)
         update_currents(static, force)
         update_tuna(static, force)
+        update_sea(static, force)
+        if backup_build(static, old, path):
+            return
         upd = old.get("updatedAt")
         age = (now - datetime.fromisoformat(upd.replace("Z", "+00:00"))).total_seconds() / 3600 if upd else 999
         if age > 36:
@@ -341,6 +443,7 @@ def main(force=False):
                    "noaaSstTime": sst_t, "noaaChlTime": chl_t}, f)
     update_currents(static, force)
     update_tuna(static, force)
+    update_sea(static, force)
     try:
         dtime = times(CHLD_ID, 1)[-1][:10]
     except SystemExit:
@@ -360,23 +463,29 @@ def main(force=False):
                 sstSrc=f"NASA JPL MUR SST v4.1 ({SST_ID})", chlSrc=f"NASA Aqua MODIS chlorophyll 8-day NRT ({CHL_ID})")
     with open(path, "w") as f:
         json.dump(data, f, separators=(",", ":"))
-    hist = os.path.join(DOCS, "history")
-    os.makedirs(hist, exist_ok=True)
     day = sst_t[:10]
-    with open(os.path.join(hist, f"{day}.json"), "w") as f:
-        json.dump({k: data[k] for k in ("sst", "chl", "chlSrcGrid", "sstDate", "chlStart", "chlEnd")}, f, separators=(",", ":"))
-    cutoff = (datetime.fromisoformat(day) - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
-    days = []
-    for name in sorted(os.listdir(hist)):
-        if name.endswith(".json") and name != "index.json":
-            if name[:10] < cutoff:
-                os.remove(os.path.join(hist, name))
-            else:
-                days.append(name[:10])
-    with open(os.path.join(hist, "index.json"), "w") as f:
-        json.dump({"days": days}, f)
-    print(f"Wrote data for {day}; history has {len(days)} days.")
+    write_history(data, day)
+    print(f"Wrote data for {day}.")
+
+
+def check_backup():
+    """Fetch the OSTIA backup temperature and print it, without changing the map."""
+    with open(os.path.join(DOCS, "static.json")) as f:
+        static = json.load(f)
+    nx, ny, step = static["nx"], static["ny"], static["step"]
+    glon = np.round(static["lon0"] + step * np.arange(nx), 4)
+    glat = np.round(static["lat0"] + step * np.arange(ny), 4)
+    land = np.frombuffer(base64.b64decode(static["land"]), np.uint8).reshape(ny, nx).astype(bool)
+    sst, day = ostia_sst(glat, glon)
+    if sst is None:
+        raise SystemExit("Backup check: OSTIA not available.")
+    sst[land] = np.nan
+    print(f"Backup check: OSTIA {day}, {np.isfinite(sst[~land]).mean():.0%} of sea, "
+          f"{np.nanmin(sst):.1f} to {np.nanmax(sst):.1f} C, median {np.nanmedian(sst):.2f} C")
 
 
 if __name__ == "__main__":
-    main(force="--force" in sys.argv)
+    if "--check-backup" in sys.argv:
+        check_backup()
+    else:
+        main(force="--force" in sys.argv)
