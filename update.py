@@ -108,6 +108,9 @@ def main(force=False):
     old = json.load(open(path)) if os.path.exists(path) else {}
     sst_t, chl_t = last_time(SST_ID), last_time(CHL_ID)
     print(f"NOAA latest: SST {sst_t}, chlorophyll {chl_t}")
+    with open(os.path.join(DOCS, "status.json"), "w") as f:
+        json.dump({"checkedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
+                   "noaaSstTime": sst_t, "noaaChlTime": chl_t}, f)
     if not force and old.get("sstTime") == sst_t and old.get("chlTime") == chl_t and old.get("source", "").startswith("NOAA"):
         print("Nothing new.")
         return

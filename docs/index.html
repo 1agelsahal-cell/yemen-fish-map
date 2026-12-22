@@ -25,6 +25,11 @@ a{color:var(--brown)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
 .chip{font-size:14px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 12px}
 .chip b{font-weight:800}
+.fresh{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin-top:10px;max-width:1000px}
+.fresh div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14px}
+.fresh b{display:block;font-size:15px}
+.fresh .age{font-weight:800}
+.fresh small{display:block;color:var(--mute);font-size:12.5px}
 .btn{font-weight:700;font-size:16px;font-family:inherit;min-height:48px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none;justify-content:center}
 .btn.primary{background:var(--mag);border-color:var(--mag);color:#fff}
 .btn.ink{background:var(--ink);border-color:var(--ink);color:var(--bg)}
@@ -95,6 +100,7 @@ textarea{min-height:220px;font-size:14px;line-height:1.5}
    <h1 data-ar="أين يُرجَّح وجود السمك السطحي الصغير اليوم: من بئر علي إلى الغيضة" data-en="Where small surface fish are likely today: Bir Ali to Al Ghaydah"></h1>
    <p class="sub" data-ar="نموذج تجريبي من صور الأقمار الصناعية لحرارة البحر والكلوروفيل وجبهات الحرارة، مقسّم إلى مربعات 2 × 2 كم. ابدأ بالمنطقة ثم انزل إلى أفضل المربعات فيها." data-en="A test model built from satellite sea temperature, chlorophyll and temperature fronts, split into 2 × 2 km boxes. Start with a zone, then zoom in to its best boxes."></p>
    <div class="chips" id="chips"></div>
+   <div class="fresh" id="fresh" aria-live="polite"></div>
   </div>
   <div style="display:flex;gap:8px">
    <button class="btn" id="langBtn" aria-label="Language">English</button>
@@ -117,6 +123,7 @@ textarea{min-height:220px;font-size:14px;line-height:1.5}
      <div class="level" id="level"></div>
     </div>
     <div class="legend"><span id="lmin"></span><div class="bar" id="lbar"></div><span id="lmax"></span></div>
+    <div class="hint" id="ldate" style="font-weight:700;color:var(--ink)"></div>
     <div class="hint" data-ar="المربعات الوردية المرقّمة = أفضل 20 موقعاً. الدوائر الداكنة = المناطق. اسحب لتحريك الخريطة، وكبّر بالإصبعين أو بالأزرار، واضغط على أي مربع لترى تفاصيله." data-en="Numbered pink squares = the best 20 spots. Dark circles = zones. Drag to move the map, pinch or use the buttons to zoom, and tap any box to see its details."></div>
    </div>
    <section class="detail" id="detail" aria-live="polite"></section>
@@ -310,6 +317,17 @@ function conf(k){const age=Math.round((Date.now()-Date.parse(D.chlEnd+'T23:59:00
  else {lvl=2;why=L('صورة واضحة للمربع وما حوله','Clear image of the box and its surroundings')}
  if(age>7&&lvl>0){lvl--;why+=L(`، وصورة الكلوروفيل عمرها ${age} أيام`,`, and the chlorophyll image is ${age} days old`)}
  return {lvl,why,txt:[L('منخفضة','Low'),L('متوسطة','Medium'),L('عالية','High')][lvl],cls:['c-lo','c-mid','c-hi'][lvl]}}
+const yt=s=>s?new Date(s.replace(/Z$/,s.length<=17?':00Z':'Z')).toLocaleString(lang==='ar'?'ar-YE-u-nu-latn':'en-GB',{day:'numeric',month:'long',hour:'numeric',minute:'2-digit',timeZone:'Asia/Aden'}):'–';
+const ageDays=d=>{const n=new Date();return Math.max(0,Math.round((Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate())-Date.parse(d+'T00:00:00Z'))/864e5))};
+const ageTxt=n=>n===0?L('اليوم','today'):n===1?L('قبل يوم','1 day ago'):n===2?L('قبل يومين','2 days ago'):L(`قبل ${n} أيام`,`${n} days ago`);
+const ageCls=(n,ok,mid)=>n<=ok?'c-hi':n<=mid?'c-mid':'c-lo';
+function nextCheck(){const n=new Date(),c=[2,14].map(h=>{const t=new Date(Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate(),h,40)); if(t<=n)t.setUTCDate(t.getUTCDate()+1);return t}).sort((a,b)=>a-b)[0];return yt(c.toISOString().slice(0,16)+'Z')}
+function fresh(){if(!D)return;const sa=ageDays(D.sstDate),ca=ageDays(D.chlEnd);
+ $('fresh').innerHTML=`
+ <div><b>${L('حرارة البحر','Sea temperature')}</b>${L('صورة يوم','Image of')} ${fmtDate(D.sstDate)} · <span class="age ${ageCls(sa,2,4)}">${ageTxt(sa)}</span><small>${L('NASA MUR، صورة يومية، دقة نحو 1 كم','NASA MUR, daily image, about 1 km detail')}</small></div>
+ <div><b>${L('الكلوروفيل','Chlorophyll')}</b>${L('متوسط','Average of')} ${fmtDate(D.chlStart)} – ${fmtDate(D.chlEnd)} · <span class="age ${ageCls(ca,4,8)}">${L('آخر يوم','last day')} ${ageTxt(ca)}</span><small>${L('NASA MODIS، متوسط 8 أيام لأن الغيوم تحجب الصور اليومية، دقة نحو 4 كم','NASA MODIS, 8-day average because cloud blocks daily images, about 4 km detail')}</small></div>
+ <div><b>${L('عمق القاع','Seabed depth')}</b>${L('ثابت ولا يتغير','Fixed, does not change')}<small>${L('خريطة NOAA ETOPO1 العالمية (2009)','NOAA ETOPO1 global map (2009)')}</small></div>
+ <div><b>${L('تحديث الموقع','Site update')}</b>${L('آخر بيانات جديدة','Last new data')}: ${yt(D.updatedAt)}<small>${D.checkedAt?L('آخر فحص لـ NOAA','Last check of NOAA')+': '+yt(D.checkedAt)+' · ':''}${L('الفحص القادم','Next check')}: ${nextCheck()} ${L('(بتوقيت اليمن)','(Yemen time)')}</small></div>`}
 const fmtDate=s=>new Date(s+'T12:00:00Z').toLocaleDateString(lang==='ar'?'ar-YE-u-nu-latn':'en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
 // ---------- map ----------
 const cv=$('map'),ctx=cv.getContext('2d');let W=0,H=0,dpr=1,s0=1,V={s:1,ox:0,oy:0},off=null;
@@ -330,7 +348,10 @@ function buildImage(){const {nx,ny,land}=G;off=document.createElement('canvas');
  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i,p=((ny-1-j)*nx+i)*4;let c;
   if(land[k])c=landC;else if(L_.nan&&L_.nan(k))c=cloud;else{c=pal(L_.stops,L_.get(k));if(layer==='score'&&!G.ok[k])c=lerp(c,dk?[18,53,68]:[191,227,238],.75)}
   im.data[p]=c[0];im.data[p+1]=c[1];im.data[p+2]=c[2];im.data[p+3]=255}
- o.putImageData(im,0,0);$('lbar').style.background=`linear-gradient(90deg,${L_.stops.map(s=>`rgb(${s})`).join(',')})`;$('lmin').textContent=L_.lab[0];$('lmax').textContent=L_.lab[1]}
+ o.putImageData(im,0,0);$('lbar').style.background=`linear-gradient(90deg,${L_.stops.map(s=>`rgb(${s})`).join(',')})`;$('lmin').textContent=L_.lab[0];$('lmax').textContent=L_.lab[1];
+ const ld={score:L(`التقييم من حرارة ${fmtDate(D.sstDate)} وكلوروفيل ${fmtDate(D.chlStart)} – ${fmtDate(D.chlEnd)}`,`Score from ${fmtDate(D.sstDate)} temperature and ${fmtDate(D.chlStart)} – ${fmtDate(D.chlEnd)} chlorophyll`),
+  sst:L(`حرارة البحر: صورة ${fmtDate(D.sstDate)}`,`Sea temperature: image of ${fmtDate(D.sstDate)}`),chl:L(`الكلوروفيل: متوسط ${fmtDate(D.chlStart)} – ${fmtDate(D.chlEnd)} (الرمادي = غيوم)`,`Chlorophyll: average of ${fmtDate(D.chlStart)} – ${fmtDate(D.chlEnd)} (grey = cloud)`),
+  front:L(`الجبهات: من حرارة ${fmtDate(D.sstDate)}`,`Fronts: from ${fmtDate(D.sstDate)} temperature`),dep:L('عمق القاع: خريطة ثابتة (ETOPO1)','Seabed depth: fixed map (ETOPO1)')};$('ldate').textContent=ld[layer]}
 const X=i=>V.ox+i*V.s,Y=j=>V.oy+(D.ny-j)*V.s; // j from south, top edge of row j is Y(j+1)
 function draw(){if(!G)return;const dk=dark(),ink=dk?'#e6eef2':'#13242e',bg=dk?'#0d1c24':'#fbfbf2';
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=dk?'#123544':'#bfe3ee';ctx.fillRect(0,0,W,H);ctx.imageSmoothingEnabled=false;ctx.drawImage(off,V.ox,V.oy,D.nx*V.s,D.ny*V.s);
@@ -466,7 +487,7 @@ function texts(){document.documentElement.lang=lang;document.documentElement.dir
  $('regs').innerHTML=REGS.map((r,q)=>`<label class="chk"><input type="checkbox" data-q="${q}" ${S.regs[q]?'checked':''}> ${r[lang==='ar'?0:1]}</label>`).join('');
  document.querySelectorAll('#regs input').forEach(c=>c.onchange=()=>{S.regs[+c.dataset.q]=c.checked?1:0;changed()});
  for(const [id,arr] of [['cFish',FISH],['cGear',GEAR]]){const v=$(id).value;$(id).innerHTML=arr.map((x,q)=>`<option value="${q}">${x[lang==='ar'?0:1]}</option>`).join('');$(id).value=v||0}
- if(D){$('chips').innerHTML=[[L('حرارة البحر','Sea temperature'),fmtDate(D.sstDate)],[L('الكلوروفيل','Chlorophyll'),fmtDate(D.chlStart)+' – '+fmtDate(D.chlEnd)],[L('المربع','Box'),L('نحو 2 × 2 كم','about 2 × 2 km')],[L('القمر اليوم','Moon today'),moon(new Date()).name],[L('آخر تحديث','Last update'),D.updatedAt?new Date(D.updatedAt.replace('Z',':00Z')).toLocaleString(lang==='ar'?'ar-YE-u-nu-latn':'en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'–']].map(([a,b])=>`<span class="chip">${a}: <b>${b}</b></span>`).join('')}
+ if(D){fresh();$('chips').innerHTML=[[L('المربع','Box'),L('نحو 2 × 2 كم','about 2 × 2 km')],[L('القمر اليوم','Moon today'),moon(new Date()).name],].map(([a,b])=>`<span class="chip">${a}: <b>${b}</b></span>`).join('')}
  $('methodNote').textContent=L('تُحسب الجبهات بعد تنعيم خفيف (نحو 10 كم للحرارة و6 كم للكلوروفيل). تُحدَّث البيانات تلقائياً مرتين يومياً من NOAA عند توفر صور جديدة. العمق من خريطة ETOPO1 العالمية وهو تقريبي قرب الساحل.','Fronts are computed after light smoothing (about 10 km for temperature, 6 km for chlorophyll). Data updates automatically twice a day from NOAA when new images are available. Depth is from the global ETOPO1 map and is approximate near the shore.');
  const ev=[[L('شباك خيشومية','Gill nets'),'36.9 vs 13.6 kg/h',L('متوسط 383 تجربة صيد (5 دراسات هندية)، مراجعة Lal وآخرون 2026','Mean of 383 fishing trials (5 Indian studies), Lal et al. 2026 review')],
   [L('شباك تطويق صغيرة (رنق)','Ring seines'),'2,621 vs 603 kg/haul',L('181 تجربة، نفس المراجعة','181 trials, same review')],
@@ -498,7 +519,7 @@ new MutationObserver(()=>{if(G){buildImage();draw()}}).observe(document.document
 addEventListener('resize',()=>{if(G){size();draw()}});
 $('cDate').value=new Date().toISOString().slice(0,10);
 setTab('top');texts();fill();
-Promise.all([fetch('static.json').then(r=>r.json()),fetch('data.json',{cache:'no-cache'}).then(r=>r.json())]).then(([st,dy])=>{const d=Object.assign({},st,dy);D=d;G=prep(d);score();size();texts();fill()}).catch(err=>{$('detail').innerHTML=`<p>${L('لم تُحمَّل بيانات الخريطة. أعد تحميل الصفحة.','The map data could not load. Reload the page.')}</p>`;console.error(err)});
+Promise.all([fetch('static.json').then(r=>r.json()),fetch('data.json',{cache:'no-cache'}).then(r=>r.json()),fetch('status.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([st,dy,ss])=>{const d=Object.assign({},st,dy,{checkedAt:ss.checkedAt});D=d;G=prep(d);score();size();texts();fill()}).catch(err=>{$('detail').innerHTML=`<p>${L('لم تُحمَّل بيانات الخريطة. أعد تحميل الصفحة.','The map data could not load. Reload the page.')}</p>`;console.error(err)});
 })();
 </script>
 </body>
