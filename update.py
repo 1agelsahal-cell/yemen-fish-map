@@ -18,6 +18,11 @@ DOCS = os.path.join(HERE, "docs")
 ERDDAP = "https://coastwatch.pfeg.noaa.gov/erddap/griddap/"
 SST_ID, SST_VAR = "jplMURSST41", "analysed_sst"
 CHL_ID, CHL_VAR = "erdMH1chla8day_R2022NRT", "chlorophyll"
+CHLD_ID = "erdMH1chla1day_R2022NRT"            # NOAA/NASA MODIS daily (holes under cloud)
+COP_PRODUCT = "OCEANCOLOUR_GLO_BGC_L4_NRT_009_102"
+COP_DATASET = "cmems_obs-oc_glo_bgc-plankton_nrt_l4-gapfree-multi-4km_P1D"   # gap-free daily
+# chlorophyll source codes per box: 0 none/land, 1 NOAA daily (newest day), 2 NOAA daily (day before),
+# 3 Copernicus gap-free, 4 NOAA 8-day average
 KEEP_DAYS = 35
 UA = "yemen-fish-map daily updater"
 
@@ -81,6 +86,82 @@ def encode(sst, chl, land):
     return b64(q_s), b64(q_c)
 
 
+def times(ds, n):
+    rows = list(csv.reader(io.StringIO(get(f"{ERDDAP}{ds}.csv?{q(f'time[(last-{n-1}):1:(last)]')}"))))
+    return [r[0] for r in rows[2:]]
+
+
+def erddap_chl(ds, t, glat, glon):
+    la0, la1, lo0, lo1 = glat[0] - 0.05, glat[-1] + 0.05, glon[0] - 0.05, glon[-1] + 0.05
+    txt = get(f"{ERDDAP}{ds}.csv?" + q(f"{CHL_VAR}[({t})][({la1:.2f}):({la0:.2f})][({lo0:.2f}):({lo1:.2f})]"))
+    return to_grid(*read_points(txt), glat, glon)
+
+
+def copernicus_chl(glat, glon):
+    """Gap-free daily chlorophyll from Copernicus Marine. Needs the repository secrets
+    COPERNICUSMARINE_SERVICE_USERNAME and COPERNICUSMARINE_SERVICE_PASSWORD; skipped without them."""
+    if not os.environ.get("COPERNICUSMARINE_SERVICE_USERNAME"):
+        print("Copernicus: no login saved, skipped.")
+        return None, None
+    try:
+        import copernicusmarine
+        ds_id = COP_DATASET
+        try:
+            cat = copernicusmarine.describe(product_id=COP_PRODUCT, disable_progress_bar=True)
+            ids = [d.dataset_id for p in cat.products for d in p.datasets]
+            pick = [i for i in ids if "gapfree" in i and "P1D" in i]
+            if pick:
+                ds_id = pick[0]
+            print("Copernicus datasets:", ", ".join(ids))
+        except Exception as e:
+            print(f"Copernicus describe failed ({e}); using {ds_id}")
+        end = datetime.now(timezone.utc)
+        ds = copernicusmarine.open_dataset(
+            dataset_id=ds_id, variables=["CHL"],
+            minimum_longitude=float(glon[0]) - 0.1, maximum_longitude=float(glon[-1]) + 0.1,
+            minimum_latitude=float(glat[0]) - 0.1, maximum_latitude=float(glat[-1]) + 0.1,
+            start_datetime=(end - timedelta(days=10)).strftime("%Y-%m-%dT00:00:00"),
+            end_datetime=end.strftime("%Y-%m-%dT23:59:59"))
+        da = ds["CHL"]
+        for k in range(da.sizes["time"] - 1, -1, -1):
+            sl = da.isel(time=k)
+            v = sl.values.astype(float)
+            if np.isfinite(v).mean() > 0.3:
+                day = str(np.datetime_as_string(sl["time"].values, unit="D"))
+                lat = sl["latitude"].values; lon = sl["longitude"].values
+                L, O = np.meshgrid(lat, lon, indexing="ij")
+                g = to_grid(L.ravel(), O.ravel(), v.ravel(), glat, glon)
+                print(f"Copernicus gap-free chlorophyll for {day} ({ds_id})")
+                return g, day
+        print("Copernicus: no usable day found.")
+    except Exception as e:
+        print(f"Copernicus failed: {e}")
+    return None, None
+
+
+def blend_chl(land, d1, d2, cop, c8):
+    """Pick per box: NOAA daily, NOAA day before, Copernicus (matched to NOAA), NOAA 8-day."""
+    src = np.zeros(land.shape, np.uint8)
+    out = np.full(land.shape, np.nan)
+    agree = np.full(land.shape, 255, np.uint8)
+    offset = 0.0
+    if cop is not None:
+        ref = d1 if d1 is not None else c8
+        both = np.isfinite(ref) & np.isfinite(cop) & ~land & (ref > 0) & (cop > 0)
+        if both.sum() >= 50:
+            offset = float(np.clip(np.median(np.log10(ref[both]) - np.log10(cop[both])), -0.3, 0.3))
+        cop = cop * 10 ** offset
+        if d1 is not None:
+            both = np.isfinite(d1) & np.isfinite(cop) & ~land
+            agree[both] = np.clip(np.round(np.abs(np.log10(d1[both]) - np.log10(cop[both])) * 100), 0, 254)
+    for code, grid in ((1, d1), (2, d2), (3, cop), (4, c8)):
+        if grid is None:
+            continue
+        m = (src == 0) & np.isfinite(grid) & ~land & (grid > 0)
+        out[m] = grid[m]; src[m] = code
+    return out, src, agree, offset
+
+
 def build(static, sst_t, chl_t):
     nx, ny, step = static["nx"], static["ny"], static["step"]
     glon = np.round(static["lon0"] + step * np.arange(nx), 4)
@@ -90,15 +171,31 @@ def build(static, sst_t, chl_t):
     sst_txt = get(f"{ERDDAP}{SST_ID}.csv?" + q(f"{SST_VAR}[({sst_t})][({la0:.2f}):2:({la1:.2f})][({lo0:.2f}):2:({lo1:.2f})]"))
     chl_txt = get(f"{ERDDAP}{CHL_ID}.csv?" + q(f"{CHL_VAR}[({chl_t})][({la1:.2f}):({la0:.2f})][({lo0:.2f}):({lo1:.2f})]"))
     sst = to_grid(*read_points(sst_txt), glat, glon)
-    chl = to_grid(*read_points(chl_txt), glat, glon)
+    chl8 = to_grid(*read_points(chl_txt), glat, glon)
     sst[land] = np.nan
-    chl[land] = np.nan
+    chl8[land] = np.nan
     sea = ~land
+    info = {"chlDaily": None, "chlDailyPrev": None, "copDate": None, "copOffset": None}
+    d1 = d2 = None
+    try:
+        td = times(CHLD_ID, 2)
+        d1 = erddap_chl(CHLD_ID, td[-1], glat, glon); info["chlDaily"] = td[-1][:10]
+        if len(td) > 1:
+            d2 = erddap_chl(CHLD_ID, td[-2], glat, glon); info["chlDailyPrev"] = td[-2][:10]
+    except SystemExit as e:
+        print(f"NOAA daily chlorophyll skipped: {e}")
+    cop, cday = copernicus_chl(glat, glon)
+    chl, src, agree, off = blend_chl(land, d1, d2, cop, chl8)
+    if cop is not None:
+        info["copDate"] = cday; info["copOffset"] = round(off, 3)
+    for code, name in ((1, "NOAA daily"), (2, "NOAA day before"), (3, "Copernicus"), (4, "NOAA 8-day")):
+        print(f"  {name}: {(src[sea] == code).mean():.0%} of sea")
     print(f"SST: {np.isfinite(sst[sea]).mean():.0%} of sea filled, {np.nanmin(sst):.1f} to {np.nanmax(sst):.1f} C")
     print(f"Chlorophyll: {np.isfinite(chl[sea]).mean():.0%} of sea cloud-free, median {np.nanmedian(chl[sea]):.2f} mg/m3")
     if np.isfinite(sst[sea]).mean() < 0.9:
         raise SystemExit("Sea temperature grid looks wrong (too many gaps); not writing.")
-    return encode(sst, chl, land)
+    s_, c_ = encode(sst, chl, land)
+    return s_, c_, b64(src), b64(agree), info
 
 
 def main(force=False):
@@ -111,16 +208,22 @@ def main(force=False):
     with open(os.path.join(DOCS, "status.json"), "w") as f:
         json.dump({"checkedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
                    "noaaSstTime": sst_t, "noaaChlTime": chl_t}, f)
-    if not force and old.get("sstTime") == sst_t and old.get("chlTime") == chl_t and old.get("source", "").startswith("NOAA"):
+    try:
+        dtime = times(CHLD_ID, 1)[-1][:10]
+    except SystemExit:
+        dtime = old.get("chlDaily")
+    cop_due = os.environ.get("COPERNICUSMARINE_SERVICE_USERNAME") and old.get("copDate") != (datetime.now(timezone.utc) - timedelta(days=2)).strftime("%Y-%m-%d") and not old.get("copCheckedToday") == datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    if not force and old.get("sstTime") == sst_t and old.get("chlTime") == chl_t and old.get("chlDaily") == dtime and not cop_due and "chlSrcGrid" in old:
         print("Nothing new.")
         return
-    s, c = build(static, sst_t, chl_t)
+    s, c, src, agree, info = build(static, sst_t, chl_t)
     chl_mid = datetime.fromisoformat(chl_t.replace("Z", "+00:00"))
-    data = dict(sst=s, chl=c, sstTime=sst_t, chlTime=chl_t, sstDate=sst_t[:10],
+    data = dict(sst=s, chl=c, chlSrcGrid=src, chlAgree=agree, **info, sstTime=sst_t, chlTime=chl_t, sstDate=sst_t[:10],
                 chlStart=(chl_mid - timedelta(days=4)).strftime("%Y-%m-%d"),
                 chlEnd=(chl_mid + timedelta(days=3)).strftime("%Y-%m-%d"),
                 updatedAt=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
-                source="NOAA CoastWatch ERDDAP",
+                source="NOAA CoastWatch ERDDAP + Copernicus Marine",
+                copCheckedToday=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
                 sstSrc=f"NASA JPL MUR SST v4.1 ({SST_ID})", chlSrc=f"NASA Aqua MODIS chlorophyll 8-day NRT ({CHL_ID})")
     with open(path, "w") as f:
         json.dump(data, f, separators=(",", ":"))
@@ -128,7 +231,7 @@ def main(force=False):
     os.makedirs(hist, exist_ok=True)
     day = sst_t[:10]
     with open(os.path.join(hist, f"{day}.json"), "w") as f:
-        json.dump({k: data[k] for k in ("sst", "chl", "sstDate", "chlStart", "chlEnd")}, f, separators=(",", ":"))
+        json.dump({k: data[k] for k in ("sst", "chl", "chlSrcGrid", "sstDate", "chlStart", "chlEnd")}, f, separators=(",", ":"))
     cutoff = (datetime.fromisoformat(day) - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
     days = []
     for name in sorted(os.listdir(hist)):

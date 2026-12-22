@@ -2,8 +2,7 @@ name: Daily map update
 
 on:
   schedule:
-    - cron: "0 2 * * *"    # 05:00 Yemen time
-    - cron: "0 14 * * *"   # 17:00 Yemen time, in case NOAA posts late
+    - cron: "10 */3 * * *"   # every 3 hours (Yemen time = UTC+3)
   workflow_dispatch:
     inputs:
       force:
@@ -29,6 +28,9 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - name: Fetch the newest satellite data
+        env:
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
         run: python update.py ${{ github.event.inputs.force == 'true' && '--force' || '' }}
       - name: Save the new data
         run: |
@@ -37,4 +39,5 @@ jobs:
           git add docs
           if git diff --cached --quiet; then echo "No changes."; exit 0; fi
           git commit -m "Daily data update $(date -u +%Y-%m-%d)"
+          git pull --rebase -q origin main || true
           git push
