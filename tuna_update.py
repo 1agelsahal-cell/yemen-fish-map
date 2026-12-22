@@ -47,25 +47,35 @@ def sea_height(static):
         print("Sea height: no Copernicus login saved, skipped.")
         return None
     import copernicusmarine
-    ds_id = PHY_SSH
+    cands = [PHY_SSH]
     try:
         cat = copernicusmarine.describe(product_id=PHY_PRODUCT, disable_progress_bar=True)
         ids = [d.dataset_id for p in cat.products for d in p.datasets]
-        pick = [i for i in ids if i.startswith("cmems_mod_glo_phy_anfc_") and "P1D" in i]
-        if pick:
-            ds_id = pick[0]
+        print("Sea height: datasets in product:", ", ".join(ids))
+        cands += [i for i in ids if "P1D" in i and i != PHY_SSH and "-cur_" not in i]
     except Exception as e:
-        print(f"Sea height describe failed ({e}); using {ds_id}")
+        print(f"Sea height describe failed ({e}); trying {PHY_SSH}")
     nx, ny, step = static["nx"], static["ny"], static["step"]
     lo0, la0 = static["lon0"] - 0.2, static["lat0"] - 0.2
     lo1, la1 = static["lon0"] + step * nx + 0.2, static["lat0"] + step * ny + 0.2
     now = datetime.now(timezone.utc)
     yday = (now + timedelta(hours=3)).date()      # today in Yemen
-    ds = copernicusmarine.open_dataset(
-        dataset_id=ds_id, variables=["zos"],
-        minimum_longitude=lo0, maximum_longitude=lo1, minimum_latitude=la0, maximum_latitude=la1,
-        start_datetime=(yday - timedelta(days=1)).strftime("%Y-%m-%dT00:00:00"),
-        end_datetime=yday.strftime("%Y-%m-%dT23:59:59"))
+    ds = None
+    for ds_id in cands:
+        try:
+            ds = copernicusmarine.open_dataset(
+                dataset_id=ds_id, variables=["zos"],
+                minimum_longitude=lo0, maximum_longitude=lo1, minimum_latitude=la0, maximum_latitude=la1,
+                start_datetime=(yday - timedelta(days=1)).strftime("%Y-%m-%dT00:00:00"),
+                end_datetime=yday.strftime("%Y-%m-%dT23:59:59"))
+            break
+        except Exception as e:
+            print(f"Sea height: {ds_id} has no usable zos ({str(e)[:120]})")
+    if ds is None:
+        print("Sea height: no dataset with zos found.")
+        return None
+    if "depth" in ds.dims:
+        ds = ds.isel(depth=0)
     ds = ds.sortby("latitude").sortby("longitude")
     lat, lon = ds["latitude"].values, ds["longitude"].values
     # newest day with enough sea values
