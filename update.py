@@ -40,7 +40,7 @@ def _ipv4_only(host, *a, **k):
 socket.getaddrinfo = _ipv4_only
 
 
-def get(url, tries=8):
+def get(url, tries=6):
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA})
@@ -302,10 +302,26 @@ def main(force=False):
         static = json.load(f)
     path = os.path.join(DOCS, "data.json")
     old = json.load(open(path)) if os.path.exists(path) else {}
-    sst_t, chl_t = last_time(SST_ID), last_time(CHL_ID)
+    now = datetime.now(timezone.utc)
+    try:
+        sst_t, chl_t = last_time(SST_ID), last_time(CHL_ID)
+    except SystemExit as e:
+        # NOAA sometimes refuses a runner for a while (HTTP 403/503). Keep the current map,
+        # still refresh the Copernicus currents, and only fail once the map is over 36 hours old.
+        print(f"NOAA unreachable this run: {e}")
+        with open(os.path.join(DOCS, "status.json"), "w") as f:
+            json.dump({"checkedAt": now.strftime("%Y-%m-%dT%H:%MZ"), "noaaError": True,
+                       "noaaSstTime": old.get("sstTime"), "noaaChlTime": old.get("chlTime")}, f)
+        update_currents(static, force)
+        upd = old.get("updatedAt")
+        age = (now - datetime.fromisoformat(upd.replace("Z", "+00:00"))).total_seconds() / 3600 if upd else 999
+        if age > 36:
+            raise SystemExit(f"NOAA has been unreachable and the map is {age:.0f} hours old.")
+        print(f"Map data is {age:.0f} hours old; trying NOAA again at the next check.")
+        return
     print(f"NOAA latest: SST {sst_t}, chlorophyll {chl_t}")
     with open(os.path.join(DOCS, "status.json"), "w") as f:
-        json.dump({"checkedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
+        json.dump({"checkedAt": now.strftime("%Y-%m-%dT%H:%MZ"),
                    "noaaSstTime": sst_t, "noaaChlTime": chl_t}, f)
     update_currents(static, force)
     try:
