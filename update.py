@@ -40,14 +40,24 @@ def _ipv4_only(host, *a, **k):
 socket.getaddrinfo = _ipv4_only
 
 
+UA_ALT = "Mozilla/5.0 (X11; Linux x86_64) yemen-fish-map/1.0 (python urllib)"
+
+
 def get(url, tries=6):
     for i in range(tries):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            req = urllib.request.Request(url, headers={"User-Agent": UA if i % 2 == 0 else UA_ALT,
+                                                       "Accept": "text/csv,*/*"})
             with urllib.request.urlopen(req, timeout=180) as r:
                 return r.read().decode()
         except Exception as e:  # ERDDAP often answers 503 for a short while
-            print(f"try {i + 1} failed for {url[:90]}...: {e}", file=sys.stderr)
+            body = ""
+            if hasattr(e, "read"):
+                try:
+                    body = " | " + e.read().decode(errors="replace")[:300].replace("\n", " ")
+                except Exception:
+                    pass
+            print(f"try {i + 1} failed for {url[:90]}...: {e}{body}", file=sys.stderr)
             time.sleep(min(90, 15 * (i + 1)))
     raise SystemExit(f"Could not fetch {url}")
 
