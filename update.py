@@ -26,6 +26,16 @@ COP_DATASET = "cmems_obs-oc_glo_bgc-plankton_nrt_l4-gapfree-multi-4km_P1D"   # g
 KEEP_DAYS = 35
 UA = "yemen-fish-map daily updater"
 
+# Some GitHub runners have no IPv6 route; NOAA's server also has an IPv6 address,
+# which then fails with "Network is unreachable". Use IPv4 only.
+import socket
+_gai = socket.getaddrinfo
+def _ipv4_only(host, *a, **k):
+    res = _gai(host, *a, **k)
+    v4 = [r for r in res if r[0] == socket.AF_INET]
+    return v4 or res
+socket.getaddrinfo = _ipv4_only
+
 
 def get(url, tries=8):
     for i in range(tries):
