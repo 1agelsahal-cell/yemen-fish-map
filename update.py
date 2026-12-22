@@ -12,6 +12,7 @@ Run:  python update.py            (does nothing when NOAA has nothing new)
 import base64, csv, io, json, math, os, sys, time, urllib.request
 from datetime import datetime, timezone, timedelta
 import numpy as np
+from tuna_update import update_tuna
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.join(HERE, "docs")
@@ -323,6 +324,7 @@ def main(force=False):
             json.dump({"checkedAt": now.strftime("%Y-%m-%dT%H:%MZ"), "noaaError": True,
                        "noaaSstTime": old.get("sstTime"), "noaaChlTime": old.get("chlTime")}, f)
         update_currents(static, force)
+        update_tuna(static, force)
         upd = old.get("updatedAt")
         age = (now - datetime.fromisoformat(upd.replace("Z", "+00:00"))).total_seconds() / 3600 if upd else 999
         if age > 36:
@@ -334,6 +336,7 @@ def main(force=False):
         json.dump({"checkedAt": now.strftime("%Y-%m-%dT%H:%MZ"),
                    "noaaSstTime": sst_t, "noaaChlTime": chl_t}, f)
     update_currents(static, force)
+    update_tuna(static, force)
     try:
         dtime = times(CHLD_ID, 1)[-1][:10]
     except SystemExit:
