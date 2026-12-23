@@ -104,7 +104,7 @@ def main():
     def comp_at(la, lo):
         j, i = int(round((la - lat0) / STEP)), int(round((lo - lon0) / STEP))
         return lab[j, i]
-    arabia, africa = comp_at(15.0, 48.0), comp_at(10.5, 44.5)
+    arabia, africa = comp_at(15.0, 48.0), comp_at(10.3, 44.0)
     assert arabia and africa and arabia != africa, "could not find the two coasts"
     sizes = ndimage.sum(np.ones_like(lab), lab, index=np.arange(n + 1))
     socotra_ids = [k for k in range(1, n + 1) if k not in (arabia, africa) and sizes[k] >= 4
@@ -128,6 +128,13 @@ def main():
     creg[F & (LAT >= 11.45) & (LON < 43.45)] = DJ_ER
     for k in socotra_ids:
         creg[lab == k] = SOCOTRA
+    # Yemen's Red Sea islands (Kamaran, Zubayr, Zuqar and the Hanish group) count as Yemen coast
+    for k in range(1, n + 1):
+        if k in (arabia, africa) or k in socotra_ids:
+            continue
+        m = lab == k
+        if np.all((LAT[m] > 13.5) & (LAT[m] < 15.6) & (LON[m] > 42.0) & (LON[m] < 43.0)):
+            creg[m] = np.where(LAT[m] >= 13.6, RED_N, RED_S)
     anchor = creg != 255
 
     ky = 110.57 * STEP
