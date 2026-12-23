@@ -338,7 +338,9 @@ def write_history(data, day):
     hist = os.path.join(DOCS, "history")
     os.makedirs(hist, exist_ok=True)
     with open(os.path.join(hist, f"{day}.json"), "w") as f:
-        json.dump({k: data[k] for k in ("sst", "chl", "chlSrcGrid", "sstDate", "chlStart", "chlEnd")}, f, separators=(",", ":"))
+        json.dump({**{k: data[k] for k in ("sst", "chl", "chlSrcGrid", "sstDate", "chlStart", "chlEnd")},
+                   **{k: data[k] for k in ("copDate", "sstBackup", "sstSrc", "chlSrc") if data.get(k) is not None}},
+                  f, separators=(",", ":"))
     cutoff = (datetime.fromisoformat(day) - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
     days = []
     for name in sorted(os.listdir(hist)):

@@ -113,6 +113,8 @@ textarea{min-height:220px;font-size:14px;line-height:1.5}
   <div>
    <div class="mapbox">
     <div class="layers modes" role="group" id="modes" style="margin-bottom:6px"></div>
+    <div id="daybar" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><label for="daySel" style="font-weight:700"></label><button class="btn" id="dayPrev" aria-label="Previous day">‹</button><select id="daySel" style="min-height:44px;font-size:15px;max-width:60vw"></select><button class="btn" id="dayNext" aria-label="Next day">›</button></div>
+    <div id="pastNote" hidden class="note" style="font-weight:700;margin:0 0 8px;padding:8px 10px;border-radius:8px;background:rgba(214,18,126,.1)"></div>
     <div class="layers" role="group" id="layers"></div>
     <div id="seabar" hidden style="margin-bottom:8px"><label for="seaSel" style="font-weight:700;margin-inline-end:8px"></label><select id="seaSel" style="min-height:44px;font-size:15px"></select></div>
     <div id="curbar" hidden style="margin-bottom:8px"><label for="curSel" style="font-weight:700;margin-inline-end:8px"></label><select id="curSel" style="min-height:44px;font-size:15px"></select></div>
@@ -578,7 +580,7 @@ function lists(){
  for(const el of document.querySelectorAll('#toplist .item')){const f=()=>select(+el.dataset.k,true);el.onclick=f;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();f()}}}
  for(const el of document.querySelectorAll('#zonelist .item')){const f=()=>{const z=G.Z[+el.dataset.z];sel=z.best;focus(...z.bb);detail();lists();cform()};el.onclick=f;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();f()}}}
  shareLinks()}
-function topText(n){const m=moon(new Date());const head=L(`أفضل ${n} مواقع ${mode==='tuna'?'للتونة بالخيط اليدوي':'للسمك السطحي الصغير'} (تجريبي)\nحرارة البحر: ${fmtDate(D.sstDate)} · الكلوروفيل: ${fmtDate(D.chlStart)} – ${fmtDate(D.chlEnd)}\n${S.maxPort>=400?'المسافة والاتجاه من أقرب ميناء':'المسافة والاتجاه من '+portName(S.port)} · القمر: ${m.name}`,`Top ${n} ${mode==='tuna'?'tuna handline':'small-fish'} spots (test)\nSea temperature: ${fmtDate(D.sstDate)} · Chlorophyll: ${fmtDate(D.chlStart)} – ${fmtDate(D.chlEnd)}\n${S.maxPort>=400?'Distance and direction from the nearest landing site':'Distance and direction from '+portName(S.port)} · Moon: ${m.name}`);
+function topText(n){const m=moon(D&&D.past?new Date(D.past+'T12:00:00Z'):new Date());const head=L(`أفضل ${n} مواقع ${mode==='tuna'?'للتونة بالخيط اليدوي':'للسمك السطحي الصغير'} (تجريبي)\nحرارة البحر: ${fmtDate(D.sstDate)} · الكلوروفيل: ${fmtDate(D.chlStart)} – ${fmtDate(D.chlEnd)}\n${S.maxPort>=400?'المسافة والاتجاه من أقرب ميناء':'المسافة والاتجاه من '+portName(S.port)} · القمر: ${m.name}`,`Top ${n} ${mode==='tuna'?'tuna handline':'small-fish'} spots (test)\nSea temperature: ${fmtDate(D.sstDate)} · Chlorophyll: ${fmtDate(D.chlStart)} – ${fmtDate(D.chlEnd)}\n${S.maxPort>=400?'Distance and direction from the nearest landing site':'Distance and direction from '+portName(S.port)} · Moon: ${m.name}`);
  const rows=G.top.slice(0,n).map((k,q)=>{const fp=fromPort(k),c=conf(k);return `${q+1}) ${pos(k)}\n   ${fp.d} km ${fp.n} ${L('من','from')} ${fp.name} (${fp.b}°) · ${L('تقييم','score')} ${Math.round(G.sc[k])} · ${L('ثقة','confidence')} ${c.txt}${(()=>{const x=seaAt(k,sIdx);return x?` · ${L('البحر','sea')} ${x.lab} (${isFinite(x.w)?x.w.toFixed(1)+' m':''}${isFinite(x.v)?' '+Math.round(x.v)+' kn':''})`:''})()}`});
  return head+'\n\n'+rows.join('\n')+'\n\n'+L('تقدير من صور الأقمار الصناعية، ليس مشاهدة للسمك. راجع حالة البحر قبل الخروج.','Estimate from satellite images, not a fish sighting. Check sea conditions before going out.')}
 function shareLinks(){$('wa').href='https://wa.me/?text='+encodeURIComponent(topText(5));
@@ -651,7 +653,34 @@ $('geo').onclick=()=>{if(!navigator.geolocation){$('geoNote').textContent=L('ا�
  $('geoNote').textContent=L('جارٍ تحديد موقعك…','Finding your position…');
  navigator.geolocation.getCurrentPosition(p=>{const e=['موقعي الحالي','My position',p.coords.latitude,p.coords.longitude];if(PORTS.length>9)PORTS[9]=e;else PORTS.push(e);S.port=9;texts();$('port').value=9;$('geoNote').textContent=L('المسافات الآن من موقعك. لا يُرسَل موقعك إلى أي مكان.','Distances are now from your position. Your position is not sent anywhere.');changed()},
   ()=>{$('geoNote').textContent=L('لم نتمكن من معرفة موقعك. تأكد من السماح بالموقع للمتصفح.','Could not get your position. Check that the browser is allowed to use location.')},{enableHighAccuracy:true,timeout:15000})};
-$('langBtn').onclick=()=>{lang=lang==='ar'?'en':'ar';texts()};
+$('langBtn').onclick=()=>{lang=lang==='ar'?'en':'ar';texts();dayOpts()};
+// ---------- map history (day picker) ----------
+let LIVE=null,dayKey='live',HIST=[],SEAS={};
+function dayKeys(){const a=[];for(const y of Object.keys(SEAS))for(const d of SEAS[y])a.push(['s'+y+':'+d,d]);for(const d of HIST)a.push(['h:'+d,d]);a.sort((x,y)=>x[1]<y[1]?-1:x[1]>y[1]?1:0);return a}
+function dayOpts(){const el=$('daySel');if(!el)return;
+ const g=[[L('الآن','Now'),[['live',L('اليوم (أحدث بيانات)','Today (newest data)')]]],[L('الأيام المحفوظة','Saved days'),HIST.slice().reverse().map(d=>['h:'+d,fmtDate(d)])]];
+ for(const y of Object.keys(SEAS).sort().reverse())g.push([L(`موسم الماكريل ${y} (يونيو – سبتمبر)`,`Mackerel season ${y} (June – September)`),SEAS[y].map(d=>['s'+y+':'+d,fmtDate(d)])]);
+ el.innerHTML=g.filter(x=>x[1].length).map(([t,o])=>`<optgroup label="${esc(t)}">${o.map(([v,s])=>`<option value="${v}">${esc(s)}</option>`).join('')}</optgroup>`).join('');el.value=dayKey;
+ const lb=document.querySelector('label[for=daySel]');if(lb)lb.textContent=L('اليوم المعروض','Day shown');
+ const ks=dayKeys(),i=ks.findIndex(x=>x[0]===dayKey);$('dayPrev').disabled=dayKey==='live'?!ks.length:i<=0;$('dayNext').disabled=dayKey==='live'}
+async function loadDay(key){const note=$('pastNote');
+ if(key==='live'){dayKey='live';D=LIVE.D;C=LIVE.C;T=LIVE.T;SEA=LIVE.SEA}
+ else{const i=key.indexOf(':'),kind=key.slice(0,i),day=key.slice(i+1),base=kind==='h'?'history/':`seasons/${kind.slice(1)}/`;
+  note.hidden=false;note.textContent=L('جارٍ تحميل اليوم…','Loading the day…');
+  let f=null;try{f=await fetch(base+day+'.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})}catch(e){note.textContent=L('لم يُحمَّل هذا اليوم. جرّب يوماً آخر.','This day could not load. Try another day.');$('daySel').value=dayKey;return}
+  let sh=f.ssh||null;if(!sh&&kind==='h')sh=await fetch('history/ssh/'+day+'.json').then(r=>r.ok?r.json():null).catch(()=>null);
+  dayKey=key;D=Object.assign({},LIVE.st,{sst:f.sst,chl:f.chl,chlSrcGrid:f.chlSrcGrid||null,chlAgree:null,sstDate:f.sstDate||day,chlStart:f.chlStart||day,chlEnd:f.chlEnd||day,
+   chlDaily:null,chlDailyPrev:null,copDate:f.copDate||null,sstSrc:f.sstSrc||'',chlSrc:f.chlSrc||'',sstBackup:!!f.sstBackup,past:day,checkedAt:LIVE.D.checkedAt});
+  C=null;SEA=null;T=sh&&sh.ssh?sh:null}
+ DR={};sel=-1;G=prep(D);
+ if((layer==='cur'&&!C)||(layer==='sea'&&!SEA))layer='score';
+ if(dayKey==='live')note.hidden=true;else{note.hidden=false;note.textContent=L(`تعرض الآن خريطة يوم ${fmtDate(D.past)} من الأرشيف. التيارات وتحذيرات البحر لا تُحفظ للأيام السابقة${T?'':'، ولا ارتفاع سطح البحر لهذا اليوم'}.`,`You're viewing the saved map for ${fmtDate(D.past)}. Currents and sea warnings aren't kept for past days${T?'':', and there is no sea height for this day'}.`)}
+ score();texts();fill();dayOpts();buildImage();draw();lists();detail();cform()}
+function stepDay(dir){const ks=dayKeys();if(!ks.length)return;let i=ks.findIndex(x=>x[0]===dayKey);
+ if(dayKey==='live'){if(dir<0)loadDay(ks[ks.length-1][0]);return}
+ i+=dir;if(i<0)return;if(i>=ks.length){loadDay('live');return}loadDay(ks[i][0])}
+$('daySel').onchange=e=>loadDay(e.target.value);$('dayPrev').onclick=()=>stepDay(-1);$('dayNext').onclick=()=>stepDay(1);
+
 $('curSel').onchange=e=>{curDay=+e.target.value;buildImage();draw()};
 $('seaSel').onchange=e=>{seaDay=+e.target.value;buildImage();draw()};
 addEventListener('claude:export',e=>e.detail.setRows('#toplist',G?G.top.map((k,q)=>{const fp=fromPort(k);return {Rank:q+1,Box:boxId(k),Position:pos(k),'From port':fp.name,'Distance km':fp.d,'Bearing deg':fp.b,Score:Math.round(G.sc[k]),'SST C':+G.sst[k].toFixed(2),'Chl mg/m3':isFinite(G.chl[k])?+G.chl[k].toFixed(3):'',Confidence:conf(k).txt}}):[]));
@@ -660,7 +689,7 @@ new MutationObserver(()=>{if(G){buildImage();draw()}}).observe(document.document
 addEventListener('resize',()=>{if(G){size();draw()}});
 $('cDate').value=new Date().toISOString().slice(0,10);
 setTab('top');texts();fill();
-Promise.all([fetch('static.json').then(r=>r.json()),fetch('data.json',{cache:'no-cache'}).then(r=>r.json()),fetch('status.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({})),fetch('currents.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null),fetch('tuna.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null),fetch('sea.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null)]).then(([st,dy,ss,cu,tu,se])=>{try{prepSea(se)}catch(e){console.error(e)}T=tu&&tu.ssh?tu:null;const d=Object.assign({},st,dy,{checkedAt:ss.checkedAt,noaaError:!!ss.noaaError});D=d;try{prepCur(cu)}catch(e){console.error(e)}G=prep(d);score();size();texts();fill()}).catch(err=>{$('detail').innerHTML=`<p>${L('لم تُحمَّل بيانات الخريطة. أعد تحميل الصفحة.','The map data could not load. Reload the page.')}</p>`;console.error(err)});
+Promise.all([fetch('static.json').then(r=>r.json()),fetch('data.json',{cache:'no-cache'}).then(r=>r.json()),fetch('status.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({})),fetch('currents.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null),fetch('tuna.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null),fetch('sea.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null)]).then(([st,dy,ss,cu,tu,se])=>{try{prepSea(se)}catch(e){console.error(e)}T=tu&&tu.ssh?tu:null;const d=Object.assign({},st,dy,{checkedAt:ss.checkedAt,noaaError:!!ss.noaaError});D=d;try{prepCur(cu)}catch(e){console.error(e)}G=prep(d);score();size();texts();fill();LIVE={st,D:d,C,T,SEA};Promise.all([fetch('history/index.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{days:[]}).catch(()=>({days:[]})),fetch('seasons/index.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([h,s])=>{HIST=(h.days||[]).slice().sort();SEAS=s||{};dayOpts()})}).catch(err=>{$('detail').innerHTML=`<p>${L('لم تُحمَّل بيانات الخريطة. أعد تحميل الصفحة.','The map data could not load. Reload the page.')}</p>`;console.error(err)});
 })();
 </script>
 </body>

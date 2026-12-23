@@ -109,3 +109,17 @@ def update_tuna(static, force=False):
         with open(path, "w") as f:
             json.dump(t, f, separators=(",", ":"))
         print("Wrote tuna.json")
+        save_ssh_history(t)
+
+
+def save_ssh_history(t, keep_days=35):
+    """Keep each day's sea height in docs/history/ssh/ so the day picker can show
+    past tuna maps with eddies. Same 35 days as the rest of the history."""
+    hist = os.path.join(DOCS, "history", "ssh")
+    os.makedirs(hist, exist_ok=True)
+    with open(os.path.join(hist, f"{t['date']}.json"), "w") as f:
+        json.dump({k: v for k, v in t.items() if k != "fetchedAt"}, f, separators=(",", ":"))
+    cutoff = (datetime.fromisoformat(t["date"]) - timedelta(days=keep_days)).strftime("%Y-%m-%d")
+    for name in os.listdir(hist):
+        if name.endswith(".json") and name[:10] < cutoff:
+            os.remove(os.path.join(hist, name))
