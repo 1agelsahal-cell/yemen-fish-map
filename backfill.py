@@ -116,13 +116,14 @@ def main():
     ap.add_argument("--start")
     ap.add_argument("--end")
     ap.add_argument("--max-days", type=int, default=130)
+    ap.add_argument("--history", action="store_true", help="save into the saved days (docs/history) instead of a season")
     a = ap.parse_args()
     start = a.start or f"{a.year}-06-01"
     end = a.end or f"{a.year}-09-30"
     glat, glon, land = map_grid()
     sea = ~land
     grid_id = f"{len(glon)}x{len(glat)}"   # days saved on an older, smaller grid are made again
-    out_dir = os.path.join(SEAS, str(a.year))
+    out_dir = os.path.join(U.DOCS, "history") if a.history else os.path.join(SEAS, str(a.year))
     os.makedirs(out_dir, exist_ok=True)
     box = (float(glon[0]) - 0.2, float(glon[-1]) + 0.2, float(glat[0]) - 0.2, float(glat[-1]) + 0.2)
     chl = Cop(CHL_PRODUCTS, "CHL", ["gapfree", "P1D"], start, end, box)
@@ -137,7 +138,8 @@ def main():
         path = os.path.join(out_dir, f"{day}.json")
         if os.path.exists(path):
             try:
-                if json.load(open(path)).get("grid") == grid_id:
+                old_rec = json.load(open(path))
+                if old_rec.get("grid") == grid_id or len(base64.b64decode(old_rec.get("sst", ""))) == sea.size:
                     continue
             except Exception:
                 pass
@@ -187,9 +189,16 @@ def main():
         done += 1
         print(f"{day}: saved (SST {np.nanmin(sst):.1f}-{np.nanmax(sst):.1f} C, "
               f"chlorophyll {'yes' if c is not None else 'no'}, sea height {'yes' if h is not None else 'no'})")
-        if done % 10 == 0:
+        if done % 10 == 0 and not a.history:
             write_index()
-    write_index()
+    if a.history:
+        hist = out_dir
+        days = sorted(n[:10] for n in os.listdir(hist) if n.endswith(".json") and n != "index.json")
+        with open(os.path.join(hist, "index.json"), "w") as f:
+            json.dump({"days": days}, f)
+        print(f"Saved days now: {days}")
+    else:
+        write_index()
     print(f"Saved {done} new days for {a.year}.")
 
 

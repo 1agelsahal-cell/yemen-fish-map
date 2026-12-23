@@ -11,6 +11,14 @@ on:
         description: "Most new days in one run"
         required: false
         default: "130"
+      start:
+        description: "Only for saved days: first day (YYYY-MM-DD)"
+        required: false
+        default: ""
+      end:
+        description: "Only for saved days: last day (YYYY-MM-DD)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -33,13 +41,18 @@ jobs:
         env:
           COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
           COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
-        run: python backfill.py "${{ github.event.inputs.year }}" --max-days "${{ github.event.inputs.max_days }}"
+        run: |
+          if [ -n "${{ github.event.inputs.start }}" ]; then
+            python backfill.py "${{ github.event.inputs.year }}" --history --start "${{ github.event.inputs.start }}" --end "${{ github.event.inputs.end }}" --max-days "${{ github.event.inputs.max_days }}"
+          else
+            python backfill.py "${{ github.event.inputs.year }}" --max-days "${{ github.event.inputs.max_days }}"
+          fi
       - name: Save the season
         if: always()
         run: |
           git config user.name "map-updater"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/seasons
+          git add docs/seasons docs/history
           if git diff --cached --quiet; then echo "No new days."; exit 0; fi
           git commit -m "Backfill season ${{ github.event.inputs.year }}"
           git pull --rebase -q origin main || true
