@@ -298,7 +298,7 @@ def ostia_sst(glat, glon):
     return None, None
 
 
-def backup_build(static, old, path):
+def backup_build(static, old, path, force=False):
     """When NOAA refuses: rebuild the map from Copernicus only (OSTIA temperature + gap-free
     chlorophyll), but only if OSTIA has a newer day than the map already shows."""
     nx, ny, step = static["nx"], static["ny"], static["step"]
@@ -308,7 +308,7 @@ def backup_build(static, old, path):
     sst, sday = ostia_sst(glat, glon)
     if sst is None:
         return False
-    if old.get("sstDate") and sday <= old["sstDate"]:
+    if not force and old.get("sstDate") and sday <= old["sstDate"]:
         print(f"OSTIA {sday} is not newer than the map's {old['sstDate']}; keeping the map.")
         return False
     sst[land] = np.nan
@@ -431,7 +431,7 @@ def main(force=False):
         update_currents(static, force)
         update_tuna(static, force)
         update_sea(static, force)
-        if backup_build(static, old, path):
+        if backup_build(static, old, path, force):
             return
         upd = old.get("updatedAt")
         age = (now - datetime.fromisoformat(upd.replace("Z", "+00:00"))).total_seconds() / 3600 if upd else 999

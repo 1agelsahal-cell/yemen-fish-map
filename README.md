@@ -19,3 +19,9 @@ Turn on GitHub Pages: Settings → Pages → Deploy from a branch → `main`, fo
 ## Important
 
 This is a test model. It estimates where fish are likely from satellite images; it is not a sighting of fish and does not include sea state or wind. Always check the weather and sea warnings before going out.
+
+## Wider map (December 2026)
+The grid covers the whole Yemen coast (Red Sea, Gulf of Aden, Al-Mahrah), Socotra and the Somali side.
+`build_static.py` (workflow "Widen the map") built it once from ETOPO1 and moved saved days onto it.
+Water belongs to the country with the nearest mainland coast (approximate median line, not official).
+Somali, Djibouti/Eritrea and Saudi/Oman waters are shown but off in the top 20 by default.

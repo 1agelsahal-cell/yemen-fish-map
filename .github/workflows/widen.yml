@@ -1,0 +1,38 @@
+name: Widen the map
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: map-update
+  cancel-in-progress: false
+
+jobs:
+  widen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Build the wider grid and move saved days onto it
+        run: python build_static.py
+      - name: Fill today's map for the whole area
+        continue-on-error: true
+        env:
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
+        run: python update.py --force
+      - name: Save
+        run: |
+          git config user.name "map-updater"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs
+          git commit -m "Widen the map to all Yemen, Socotra and the Somali side"
+          git pull --rebase -q origin main || true
+          git push

@@ -41,12 +41,24 @@ def _grid(static):
     la1 = static["lat0"] + static["step"] * static["ny"] + 0.1
     lons = np.round(np.arange(lo0, lo1 + STEP, STEP), 3)
     lats = np.round(np.arange(la0, la1 + STEP, STEP), 3)
-    return lats, lons
+    # only ask for points with sea nearby (saves Open-Meteo calls on the wider map)
+    nx, ny, st = static["nx"], static["ny"], static["step"]
+    land = np.frombuffer(base64.b64decode(static["land"]), np.uint8).reshape(ny, nx).astype(bool)
+    want = np.zeros((len(lats), len(lons)), bool)
+    r = int(np.ceil(0.2 / st))
+    for j, la in enumerate(lats):
+        jj = int(round((la - static["lat0"]) / st))
+        for i, lo in enumerate(lons):
+            ii = int(round((lo - static["lon0"]) / st))
+            j0, j1, i0, i1 = max(0, jj - r), min(ny, jj + r + 1), max(0, ii - r), min(nx, ii + r + 1)
+            if j0 < j1 and i0 < i1 and (~land[j0:j1, i0:i1]).any():
+                want[j, i] = True
+    return lats, lons, want
 
 
-def _fetch(base, daily, lats, lons):
+def _fetch(base, daily, lats, lons, want):
     """Returns {var: array[days, ny, nx]} and the list of dates."""
-    pts = [(la, lo) for la in lats for lo in lons]
+    pts = [(la, lo, j, i) for j, la in enumerate(lats) for i, lo in enumerate(lons) if want[j, i]]
     out = {v: np.full((DAYS, len(lats), len(lons)), np.nan) for v in daily}
     dates = None
     for s in range(0, len(pts), CHUNK):
@@ -63,8 +75,7 @@ def _fetch(base, daily, lats, lons):
             d = item.get("daily") or {}
             if dates is None and d.get("time"):
                 dates = d["time"][:DAYS]
-            idx = s + n
-            j, i = divmod(idx, len(lons))
+            j, i = part[n][2], part[n][3]
             for v in daily:
                 vals = (d.get(v) or [])[:DAYS]
                 for t, x in enumerate(vals):
@@ -97,10 +108,10 @@ def update_sea(static, force=False):
         print("Sea state: up to date.")
         return
     try:
-        lats, lons = _grid(static)
-        wav, d1 = _fetch("https://marine-api.open-meteo.com/v1/marine", ["wave_height_max"], lats, lons)
+        lats, lons, want = _grid(static)
+        wav, d1 = _fetch("https://marine-api.open-meteo.com/v1/marine", ["wave_height_max"], lats, lons, want)
         wnd, d2 = _fetch("https://api.open-meteo.com/v1/forecast",
-                         ["wind_speed_10m_max", "wind_gusts_10m_max"], lats, lons)
+                         ["wind_speed_10m_max", "wind_gusts_10m_max"], lats, lons, want)
         if wav is None and wnd is None:
             print("Sea state: Open-Meteo did not answer; keeping the old forecast.")
             return

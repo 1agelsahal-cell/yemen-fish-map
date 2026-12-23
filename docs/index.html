@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>خريطة مواقع الأسماك الصغيرة</title>
-<meta name="description" content="An Arabic, right-to-left, zoomable fishing-spot map for the Yemen coast from Bir Ali in Shabwa through Hadramout to Al Ghaydah in Al-Mahrah and out to sea. It scores 2 by 2 kilometre sea boxes from satellite sea temperature, chlorophyll and temperature fronts, groups the best boxes into zones, and lists the top spots with coordinates, distance and direction from a chosen landing site. Layers for score, temperature, chlorophyll, fronts and seabed depth; adjustable species ranges and filters; a confidence flag for cloud and image age; moon phase; WhatsApp sharing of the top five spots; a catch report builder; a copyable daily sheet; and an accuracy section with published evidence. English toggle included.">
+<meta name="description" content="An Arabic, right-to-left, zoomable fishing-spot map for the whole Yemen coast, from the Red Sea through the Gulf of Aden to Al-Mahrah and Socotra, with the Somali side shown. It scores 2 by 2 kilometre sea boxes from satellite sea temperature, chlorophyll and temperature fronts, groups the best boxes into zones, and lists the top spots with coordinates, distance and direction from a chosen landing site. Layers for score, temperature, chlorophyll, fronts and seabed depth; adjustable species ranges and filters; a confidence flag for cloud and image age; moon phase; WhatsApp sharing of the top five spots; a catch report builder; a copyable daily sheet; and an accuracy section with published evidence. English toggle included.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;800&family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -97,7 +97,7 @@ textarea{min-height:220px;font-size:14px;line-height:1.5}
 <header class="band" style="padding-bottom:8px"><div class="wrap">
  <div class="top">
   <div>
-   <h1 data-ar="أين يُرجَّح وجود السمك السطحي الصغير اليوم: من بئر علي إلى الغيضة" data-en="Where small surface fish are likely today: Bir Ali to Al Ghaydah"></h1>
+   <h1 data-ar="أين يُرجَّح وجود السمك السطحي الصغير اليوم: اليمن وسقطرى وخليج عدن" data-en="Where small surface fish are likely today: Yemen, Socotra and the Gulf of Aden"></h1>
    <p class="sub" data-ar="نموذج تجريبي من صور الأقمار الصناعية لحرارة البحر والكلوروفيل وجبهات الحرارة، مقسّم إلى مربعات 2 × 2 كم. ابدأ بالمنطقة ثم انزل إلى أفضل المربعات فيها." data-en="A test model built from satellite sea temperature, chlorophyll and temperature fronts, split into 2 × 2 km boxes. Start with a zone, then zoom in to its best boxes."></p>
    <div class="chips" id="chips"></div>
    <div class="fresh" id="fresh" aria-live="polite"></div>
@@ -129,7 +129,7 @@ textarea{min-height:220px;font-size:14px;line-height:1.5}
     </div>
     <div class="legend"><span id="lmin"></span><div class="bar" id="lbar"></div><span id="lmax"></span></div>
     <div class="hint" id="ldate" style="font-weight:700;color:var(--ink)"></div>
-    <div class="hint" data-ar="المربعات الوردية المرقّمة = أفضل 20 موقعاً. الدوائر الداكنة = المناطق. اسحب لتحريك الخريطة، وكبّر بالإصبعين أو بالأزرار، واضغط على أي مربع لترى تفاصيله." data-en="Numbered pink squares = the best 20 spots. Dark circles = zones. Drag to move the map, pinch or use the buttons to zoom, and tap any box to see its details."></div>
+    <div class="hint" data-ar="المربعات الوردية المرقّمة = أفضل 20 موقعاً. الدوائر الداكنة = المناطق. الخط البرتقالي حدود اليمن البحرية التقريبية (خط وسط، وليست رسمية). اسحب لتحريك الخريطة، وكبّر بالإصبعين أو بالأزرار، واضغط على أي مربع لترى تفاصيله." data-en="Numbered pink squares = the best 20 spots. Dark circles = zones. The orange line is Yemen's approximate sea border (a median line, not official). Drag to move the map, pinch or use the buttons to zoom, and tap any box to see its details."></div>
    </div>
    <section class="detail" id="detail" aria-live="polite"></section>
   </div>
@@ -245,14 +245,17 @@ let lang='ar';
 const L=(a,e)=>lang==='ar'?a:e;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let PORTS=[['بئر علي','Bir Ali',14.01,48.33],['المكلا','Mukalla',14.54,49.13],['الشحر','Al Shihr',14.76,49.61],['الديس الشرقية','Ad Dis',14.90,49.97],['قصيعر','Qusayar',14.93,50.33],['سيحوت','Sayhut',15.21,51.24],['قشن','Qishn',15.43,51.68],['نشطون','Nishtun',15.82,52.20],['الغيضة','Al Ghaydah',16.21,52.18]];
-const REGS=[['شبوة','Shabwa'],['حضرموت','Hadramout'],['المهرة الغربية','Al-Mahrah West'],['المهرة الشرقية','Al-Mahrah East']];
+let PORTS=[['ميدي','Midi',16.32,42.80],['اللحية','Al Luhayyah',15.70,42.70],['الصليف','As Salif',15.31,42.67],['الحديدة','Hodeidah',14.80,42.95],['الخوخة','Al Khawkhah',13.80,43.24],['المخا','Mocha',13.32,43.25],['ذباب','Dhubab',12.94,43.42],['عدن','Aden',12.79,44.98],['شقرة','Shuqrah',13.35,45.70],['أحور','Ahwar',13.51,46.72],['بئر علي','Bir Ali',14.01,48.33],['المكلا','Mukalla',14.54,49.13],['الشحر','Al Shihr',14.76,49.61],['الديس الشرقية','Ad Dis',14.90,49.97],['قصيعر','Qusayar',14.93,50.33],['سيحوت','Sayhut',15.21,51.24],['قشن','Qishn',15.43,51.68],['نشطون','Nishtun',15.82,52.20],['الغيضة','Al Ghaydah',16.21,52.18],['حديبو (سقطرى)','Hadibu (Socotra)',12.65,54.02],['بربرة (الصومال)','Berbera (Somalia)',10.44,45.01],['بوصاصو (الصومال)','Bosaso (Somalia)',11.28,49.18]];
+const NP=PORTS.length,MAINP=['Hodeidah','Mocha','Aden','Mukalla','Al Ghaydah','Hadibu (Socotra)','Berbera (Somalia)','Bosaso (Somalia)'];
+const REGS1=[['شبوة','Shabwa'],['حضرموت','Hadramout'],['المهرة الغربية','Al-Mahrah West'],['المهرة الشرقية','Al-Mahrah East']];
+const REGS2=[['البحر الأحمر: حجة والحديدة','Red Sea: Hajjah and Hodeidah'],['البحر الأحمر: تعز وباب المندب','Red Sea: Taiz and Bab el-Mandeb'],['لحج وعدن','Lahj and Aden'],['أبين','Abyan'],['شبوة','Shabwa'],['حضرموت','Hadramout'],['المهرة الغربية','Al-Mahrah West'],['المهرة الشرقية','Al-Mahrah East'],['سقطرى','Socotra'],['مياه الصومال','Somali waters'],['مياه جيبوتي وإريتريا','Djibouti and Eritrea waters'],['مياه السعودية وعُمان','Saudi and Oman waters']];
+let REGS=REGS1;const RS_UP=2; // Red Sea: upper temperature limit raised by 2 °C (first guess, not from a study)
 const FISH=[['ماكريل (باغة)','Mackerel'],['سردين','Sardine'],['تونة','Tuna'],['أخرى','Other']];
 const GEAR=[['شباك خيشومية','Gill net'],['شباك تطويق','Ring / purse seine'],['خيوط وسنانير','Hook and line'],['أخرى','Other']];
-const DEF={preset:'mack',sMin:26,sMax:30,cMin:0.2,cMax:1.0,rel:false,front:0.04,cfront:0.025,thr:60,maxDist:150,maxDep:1000,spacing:15,maxPort:400,nearAny:50,regs:[1,1,1,1],port:1,minCells:6,topN:20};
+const DEF={preset:'mack',sMin:26,sMax:30,cMin:0.2,cMax:1.0,rel:false,front:0.04,cfront:0.025,thr:60,maxDist:150,maxDep:1000,spacing:15,maxPort:400,nearAny:50,regs:[1,1,1,1,1,1,1,1,1,0,0,0],port:11,minCells:6,topN:20};
 let S=JSON.parse(JSON.stringify(DEF));
 // ---------- tuna handline mode ----------
-const DEF_T={preset:'tuna',sMin:26,sMax:30,cMin:0.1,cMax:1.5,rel:false,front:0.03,cfront:0.025,thr:55,maxDist:120,maxDep:1000,spacing:20,maxPort:400,nearAny:400,regs:[1,1,1,1],port:1,minCells:9,topN:20};
+const DEF_T={preset:'tuna',sMin:26,sMax:30,cMin:0.1,cMax:1.5,rel:false,front:0.03,cfront:0.025,thr:55,maxDist:120,maxDep:1000,spacing:20,maxPort:400,nearAny:400,regs:[1,1,1,1,1,1,1,1,1,0,0,0],port:11,minCells:9,topN:20};
 let mode='mack',T=null;const SM={mack:S,tuna:JSON.parse(JSON.stringify(DEF_T))};
 const BK=3; // a tuna box = 3 x 3 grid cells, about 6 x 6 km
 const blockC=k=>{const i=k%D.nx,j=(k-i)/D.nx;return (i%BK===1)&&(j%BK===1)};
@@ -283,7 +286,9 @@ function prep(d){
   const s=I[y1*W_+x1]-I[y0*W_+x1]-I[y1*W_+x0]+I[y0*W_+x0],n=C[y1*W_+x1]-C[y0*W_+x1]-C[y1*W_+x0]+C[y0*W_+x0];anom[k]=lcs[k]-s/n}
  const cloudN=new Uint8Array(N);for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){let c=0;for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){const yy=j+y,xx=i+x;if(yy<0||xx<0||yy>=ny||xx>=nx)continue;const kk=yy*nx+xx;if(!land[kk]&&!isFinite(chl[kk]))c++}cloudN[j*nx+i]=c}
  const csrc=d.chlSrcGrid?b64(d.chlSrcGrid):null,cagr=d.chlAgree?b64(d.chlAgree):null;
- return {csrc,cagr,nx,ny,N,sst,chl,dep,dep2,land,dist:qk,reg:qr,gS,gC,gD,anom,cloudN,kmx,kmy,sm,grad}
+ const rs=new Uint8Array(N),bd=[];for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i;if(d.lat0+j*d.step>12.62&&d.lon0+i*d.step<43.45)rs[k]=1;
+  if(d.regVer!==2||land[k])continue;const y=qr[k]<9;if(i+1<nx&&!land[k+1]&&(qr[k+1]<9)!==y)bd.push(i+1,j,0);if(j+1<ny&&!land[k+nx]&&(qr[k+nx]<9)!==y)bd.push(i,j+1,1)}
+ return {csrc,cagr,nx,ny,N,sst,chl,dep,dep2,land,dist:qk,reg:qr,gS,gC,gD,anom,cloudN,kmx,kmy,sm,grad,rs,bd}
 }
 const ramp=(x,a,b)=>Math.max(0,Math.min(1,(x-a)/(b-a)));
 // Eddy fields for tuna. Sea height from tuna.json (Copernicus model, daily) when present;
@@ -320,7 +325,7 @@ function tunaPrep(){
 function scoreT(sc,ok){
  const {N,nx,ny,sst,chl,dep2,land,dist,reg,gS,gD}=G;if(G.eT===undefined)tunaPrep();const E=G.eT,raw=new Float32Array(N).fill(NaN);
  for(let k=0;k<N;k++){if(land[k])continue;
-  const Hs=Math.min(ramp(sst[k],S.sMin-2,S.sMin),1-ramp(sst[k],S.sMax,S.sMax+1)),F=ramp(gS[k],S.front/2,S.front),dp=dep2[k];
+  const hi=S.sMax+(G.rs[k]?RS_UP:0),Hs=Math.min(ramp(sst[k],S.sMin-2,S.sMin),1-ramp(sst[k],hi,hi+1)),F=ramp(gS[k],S.front/2,S.front),dp=dep2[k];
   const Sh=Math.max(ramp(gD[k],8,30),0.3*ramp(dp,150,400));
   const Cc=isFinite(chl[k])?Math.min(ramp(chl[k],S.cMin/2,S.cMin),1-ramp(chl[k],S.cMax,S.cMax*3)):0.5;
   const e=E?E[k]:NaN;const v=Hs*(isFinite(e)?0.40*e+0.20*Sh+0.25*F+0.15*Cc:(0.20*Sh+0.25*F+0.15*Cc)/0.6);
@@ -336,13 +341,13 @@ function setMode(m){if(m===mode||!G)return;SM[mode]=S;mode=m;S=SM[m];if(m==='tun
  const ck=$('cFish'),cg=$('cGear');if(ck&&cg){ck.value=m==='tuna'?'2':'0';cg.value=m==='tuna'?'2':'0'}
  texts();fill();changed()}
 
-function nearPrep(){const n=D.nx*D.ny,a=new Float32Array(n).fill(NaN);for(let k=0;k<n;k++){if(G.land[k])continue;const c=ll(k),p=[c[0]+D.step/2,c[1]+D.step/2];let b=1e9;for(let q=0;q<9;q++){const d=km([PORTS[q][2],PORTS[q][3]],p);if(d<b)b=d}a[k]=b}G.dNear=a}
+function nearPrep(){const n=D.nx*D.ny,a=new Float32Array(n).fill(NaN);for(let k=0;k<n;k++){if(G.land[k])continue;const c=ll(k),p=[c[0]+D.step/2,c[1]+D.step/2];let b=1e9;for(let q=0;q<NP;q++){const d=km([PORTS[q][2],PORTS[q][3]],p);if(d<b)b=d}a[k]=b}G.dNear=a}
 function score(){
  if(!G.dNear)nearPrep();
  const {N,nx,ny,sst,chl,dep,land,dist,reg,gS,gC,anom}=G;
  const sc=new Float32Array(N),ok=new Uint8Array(N);
  if(mode==='tuna')scoreT(sc,ok);else for(let k=0;k<N;k++){if(land[k]){sc[k]=NaN;continue}
-  const Hs=Math.min(ramp(sst[k],S.sMin-2,S.sMin),1-ramp(sst[k],S.sMax,S.sMax+1)),F=ramp(gS[k],S.front/2,S.front);
+  const hi=S.sMax+(G.rs[k]?RS_UP:0),Hs=Math.min(ramp(sst[k],S.sMin-2,S.sMin),1-ramp(sst[k],hi,hi+1)),F=ramp(gS[k],S.front/2,S.front);
   let v;if(isFinite(chl[k])){const Fc=ramp(gC[k],S.cfront/2,S.cfront);const H=S.rel?ramp(anom[k],0,0.15):Math.min(ramp(chl[k],S.cMin/2,S.cMin),1-ramp(chl[k],S.cMax,S.cMax*3));v=100*Hs*(.4*F+.3*Fc+.3*H)}
   else v=100*.6*F*Hs;
   sc[k]=v;ok[k]=dist[k]<=S.maxDist&&(S.maxDep>=1000||(isFinite(dep[k])&&dep[k]<=S.maxDep))&&S.regs[reg[k]]&&(S.nearAny>=400||G.dNear[k]<=S.nearAny)?1:0}
@@ -404,7 +409,7 @@ const pos=k=>{const[la,lo]=ll(k);return `${dm(la+D.step/2,'N','S')} ${dm(lo+D.st
 const boxId=k=>{const i=k%D.nx,j=(k-i)/D.nx;return `${String(i+1).padStart(3,'0')}-${String(j+1).padStart(3,'0')}`};
 const portName=p=>PORTS[p][lang==='ar'?0:1];
 function fromPort(k,own){const[la,lo]=ll(k),c=[la+D.step/2,lo+D.step/2];let q=S.port;
- if(!own&&S.maxPort>=400&&S.port<9){let best=1e9;PORTS.forEach((P_,i)=>{if(i>8)return;const d=km([P_[2],P_[3]],c);if(d<best){best=d;q=i}})}
+ if(!own&&S.maxPort>=400&&S.port<NP){let best=1e9;PORTS.forEach((P_,i)=>{if(i>=NP)return;const d=km([P_[2],P_[3]],c);if(d<best){best=d;q=i}})}
  const p=[PORTS[q][2],PORTS[q][3]];const b=brg(p,c);return {d:Math.round(km(p,c)),b:Math.round(b),n:dirName(b),p:q,name:portName(q)}}
 function moon(date){const age=((date-Date.UTC(2000,0,6,18,14))/864e5%29.530588+29.530588)%29.530588;const ill=Math.round((1-Math.cos(2*Math.PI*age/29.530588))/2*100);
  const names=[['محاق','New moon'],['هلال متزايد','Waxing crescent'],['تربيع أول','First quarter'],['أحدب متزايد','Waxing gibbous'],['بدر','Full moon'],['أحدب متناقص','Waning gibbous'],['تربيع أخير','Last quarter'],['هلال متناقص','Waning crescent']];
@@ -502,9 +507,12 @@ function draw(){if(!G)return;const dk=dark(),ink=dk?'#e6eef2':'#13242e',bg=dk?'#
   for(const c of zn.cells){const i=c%nx,j=(c-i)/nx,x=X(i),y=Y(j+1),s=V.s;if(x>W||x+s<0||y>H||y+s<0)continue;
    if(i+1>=nx||G.zid[c+1]!==q){ctx.moveTo(x+s,y);ctx.lineTo(x+s,y+s)}if(i<1||G.zid[c-1]!==q){ctx.moveTo(x,y);ctx.lineTo(x,y+s)}
    if(j+1>=ny||G.zid[c+nx]!==q){ctx.moveTo(x,y);ctx.lineTo(x+s,y)}if(j<1||G.zid[c-nx]!==q){ctx.moveTo(x,y+s);ctx.lineTo(x+s,y+s)}}ctx.stroke()});
+ // approximate sea border of Yemen (median line)
+ if(G.bd&&G.bd.length){ctx.strokeStyle='#e8590c';ctx.lineWidth=Math.max(1.5,2*dpr);ctx.beginPath();const b=G.bd;
+  for(let t=0;t<b.length;t+=3){const i=b[t],j=b[t+1],x=X(i),y=Y(j);if(x<-9||x>W+9||y<-9||y>H+9)continue;if(b[t+2]===0){ctx.moveTo(x,Y(j+1));ctx.lineTo(x,y)}else{ctx.moveTo(x,y);ctx.lineTo(X(i+1),y)}}ctx.stroke()}
  // ports
- ctx.textAlign='left';PORTS.forEach((p,q)=>{const x=X((p[3]-D.lon0)/D.step),y=Y((p[2]-D.lat0)/D.step);ctx.fillStyle=q===S.port?'#d6127e':ink;ctx.beginPath();ctx.arc(x,y,(q===S.port?6:4.5)*dpr,0,7);ctx.fill();
-  ctx.font=`700 ${Math.round(14*dpr)}px "Noto Sans Arabic",Overpass,sans-serif`;ctx.lineWidth=4*dpr;ctx.strokeStyle=bg;const t=portName(q);ctx.strokeText(t,x+7*dpr,y-6*dpr);ctx.fillStyle=ink;ctx.fillText(t,x+7*dpr,y-6*dpr)});
+ ctx.textAlign='left';const allNames=V.s>=2*dpr;PORTS.forEach((p,q)=>{const x=X((p[3]-D.lon0)/D.step),y=Y((p[2]-D.lat0)/D.step);ctx.fillStyle=q===S.port?'#d6127e':ink;ctx.beginPath();ctx.arc(x,y,(q===S.port?6:4.5)*dpr,0,7);ctx.fill();
+  ctx.font=`700 ${Math.round(14*dpr)}px "Noto Sans Arabic",Overpass,sans-serif`;ctx.lineWidth=4*dpr;ctx.strokeStyle=bg;if(!allNames&&q!==S.port&&q<NP&&!MAINP.includes(p[1]))return;const t=portName(q);ctx.strokeText(t,x+7*dpr,y-6*dpr);ctx.fillStyle=ink;ctx.fillText(t,x+7*dpr,y-6*dpr)});
  // zone numbers (coast & zone level)
  ctx.textAlign='center';ctx.font=`800 ${Math.round(13*dpr)}px Overpass,sans-serif`;
  G.Z.forEach((zn,q)=>{const x=X(zn.ci+.5),y=Y(zn.cj+.5),r=11*dpr;if(x<-r||x>W+r||y<-r||y>H+r)return;ctx.fillStyle=dk?'#e6eef2':'#13242e';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.fillStyle=bg;ctx.fillText(q+1,x,y+4.5*dpr)});
@@ -617,7 +625,7 @@ document.querySelectorAll('.tabs .btn').forEach(b=>b.onclick=()=>setTab(b.datase
 function setLayer(l){layer=l;document.querySelectorAll('#layers .btn').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===l));buildImage();draw()}
 function texts(){document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';document.title=mode==='tuna'?L('خريطة مواقع التونة','Tuna spot map'):L('خريطة مواقع الأسماك الصغيرة','Small-fish spot map');
  {const h=document.querySelector('h1[data-ar]'),sb=document.querySelector('p.sub[data-ar]');if(h&&!h.dataset.arM){h.dataset.arM=h.dataset.ar;h.dataset.enM=h.dataset.en;sb.dataset.arM=sb.dataset.ar;sb.dataset.enM=sb.dataset.en}
-  if(h){const t=mode==='tuna';h.dataset.ar=t?'أين يُرجَّح وجود التونة اليوم للصيد بالخيط اليدوي: من بئر علي إلى الغيضة':h.dataset.arM;h.dataset.en=t?'Where tuna are likely today for handline fishing: Bir Ali to Al Ghaydah':h.dataset.enM;
+  if(h){const t=mode==='tuna';h.dataset.ar=t?'أين يُرجَّح وجود التونة اليوم للصيد بالخيط اليدوي: اليمن وسقطرى وخليج عدن':h.dataset.arM;h.dataset.en=t?'Where tuna are likely today for handline fishing: Yemen, Socotra and the Gulf of Aden':h.dataset.enM;
    sb.dataset.ar=t?'نموذج تجريبي للتونة صفراء الزعانف: حرارة البحر في مدى التونة، وحواف الدوامات، وحافة الجرف، وجبهات الحرارة، والكلوروفيل بوزن أقل، في مربعات نحو 6 × 6 كم. لم يُختبر بعد على صيد حقيقي في اليمن.':sb.dataset.arM;
    sb.dataset.en=t?'A test model for yellowfin tuna: sea temperature in the tuna range, eddy edges, the shelf edge, temperature fronts and, with less weight, chlorophyll, in boxes of about 6 × 6 km. Not yet tested against real catches in Yemen.':sb.dataset.enM}}
  document.querySelectorAll('[data-ar]').forEach(e=>e.textContent=e.dataset[lang]);$('langBtn').textContent=lang==='ar'?'English':'العربية';
@@ -632,7 +640,7 @@ function texts(){document.documentElement.lang=lang;document.documentElement.dir
  document.querySelectorAll('#regs input').forEach(c=>c.onchange=()=>{S.regs[+c.dataset.q]=c.checked?1:0;changed()});
  for(const [id,arr] of [['cFish',FISH],['cGear',GEAR]]){const v=$(id).value;$(id).innerHTML=arr.map((x,q)=>`<option value="${q}">${x[lang==='ar'?0:1]}</option>`).join('');$(id).value=v||0}
  if(D){fresh();$('chips').innerHTML=[[L('المربع','Box'),mode==='tuna'?L('نحو 6 × 6 كم','about 6 × 6 km'):L('نحو 2 × 2 كم','about 2 × 2 km')],[D&&D.past?L('القمر في ذلك اليوم','Moon that day'):L('القمر اليوم','Moon today'),moon(D&&D.past?new Date(D.past+'T12:00:00Z'):new Date()).name],].map(([a,b])=>`<span class="chip">${a}: <b>${b}</b></span>`).join('')}
- $('methodNote').textContent=mode==='tuna'?L('تقييم التونة: يجب أن تكون حرارة البحر في مدى التونة (26 – 30 °C)، وإلا ينخفض التقييم إلى الصفر. داخل هذا المدى: 40% الدوامات (حوافها والدوامات مع عقارب الساعة)، و25% جبهات الحرارة، و20% حافة الجرف، و15% الكلوروفيل. هذه أوزان أولية للاختبار وليست من دراسة. لا تُقترح مياه أضحل من نحو 30 م. الدوامات من ارتفاع سطح البحر في نموذج Copernicus، أو من التيارات اليومية إن لم يتوفر.','Tuna score: sea temperature must be in the tuna range (26 – 30 °C), otherwise the score drops to zero. Inside that range: 40% eddies (their edges and clockwise eddies), 25% temperature fronts, 20% shelf edge, 15% chlorophyll. These are starting weights for testing, not from a study. Water shallower than about 30 m is not suggested. Eddies come from Copernicus model sea height, or from the daily currents when that is missing.'):L('تُحسب الجبهات بعد تنعيم خفيف (نحو 10 كم للحرارة و6 كم للكلوروفيل). تُحدَّث البيانات تلقائياً كل 3 ساعات من NOAA وCopernicus عند توفر صور جديدة. العمق من خريطة ETOPO1 العالمية وهو تقريبي قرب الساحل. التيارات من توقع Copernicus لعشرة أيام، وتُستخدم لتقدير انجراف الماء فقط ولا تدخل في التقييم بعد.','Fronts are computed after light smoothing (about 10 km for temperature, 6 km for chlorophyll). Data updates automatically every 3 hours from NOAA and Copernicus when new images are available. Depth is from the global ETOPO1 map and is approximate near the shore. Currents come from the Copernicus 10-day forecast and are used only to estimate water drift; they are not part of the score yet.');
+ $('methodNote').textContent=mode==='tuna'?L('تقييم التونة: يجب أن تكون حرارة البحر في مدى التونة (26 – 30 °C)، وإلا ينخفض التقييم إلى الصفر. داخل هذا المدى: 40% الدوامات (حوافها والدوامات مع عقارب الساعة)، و25% جبهات الحرارة، و20% حافة الجرف، و15% الكلوروفيل. هذه أوزان أولية للاختبار وليست من دراسة. لا تُقترح مياه أضحل من نحو 30 م. الدوامات من ارتفاع سطح البحر في نموذج Copernicus، أو من التيارات اليومية إن لم يتوفر. في البحر الأحمر يُرفع الحد الأعلى للحرارة درجتين لأن مياهه أدفأ، وهذا افتراض أولي للاختبار.','Tuna score: sea temperature must be in the tuna range (26 – 30 °C), otherwise the score drops to zero. Inside that range: 40% eddies (their edges and clockwise eddies), 25% temperature fronts, 20% shelf edge, 15% chlorophyll. These are starting weights for testing, not from a study. Water shallower than about 30 m is not suggested. Eddies come from Copernicus model sea height, or from the daily currents when that is missing. In the Red Sea the upper temperature limit is 2 °C higher because the water is warmer; this is a first guess for testing.'):L('تُحسب الجبهات بعد تنعيم خفيف (نحو 10 كم للحرارة و6 كم للكلوروفيل). تُحدَّث البيانات تلقائياً كل 3 ساعات من NOAA وCopernicus عند توفر صور جديدة. العمق من خريطة ETOPO1 العالمية وهو تقريبي قرب الساحل. التيارات من توقع Copernicus لعشرة أيام، وتُستخدم لتقدير انجراف الماء فقط ولا تدخل في التقييم بعد. في البحر الأحمر يُرفع الحد الأعلى للحرارة درجتين لأن مياهه أدفأ، وهذا افتراض أولي للاختبار. مياه الصومال وجيبوتي وإريتريا والسعودية وعُمان معروضة لكنها خارج أفضل 20 حتى تختارها من الإعدادات، والصيد فيها يحتاج ترخيص تلك الدول.','Fronts are computed after light smoothing (about 10 km for temperature, 6 km for chlorophyll). Data updates automatically every 3 hours from NOAA and Copernicus when new images are available. Depth is from the global ETOPO1 map and is approximate near the shore. Currents come from the Copernicus 10-day forecast and are used only to estimate water drift; they are not part of the score yet. In the Red Sea the upper temperature limit is 2 °C higher because the water is warmer; this is a first guess for testing. Somali, Djibouti, Eritrean, Saudi and Omani waters are shown but left out of the top 20 until you pick them in Settings, and fishing there needs a licence from those countries.');
  const ev=[[L('شباك خيشومية','Gill nets'),'36.9 vs 13.6 kg/h',L('متوسط 383 تجربة صيد (5 دراسات هندية)، مراجعة Lal وآخرون 2026','Mean of 383 fishing trials (5 Indian studies), Lal et al. 2026 review')],
   [L('شباك تطويق صغيرة (رنق)','Ring seines'),'2,621 vs 603 kg/haul',L('181 تجربة، نفس المراجعة','181 trials, same review')],
   [L('خيوط طويلة (تونة)','Longlines (tuna)'),'969 vs 518 kg/day',L('15 تجربة فقط، فالنتيجة ضعيفة','Only 15 trials, so the result is weak')],
@@ -654,7 +662,7 @@ function texts(){document.documentElement.lang=lang;document.documentElement.dir
  labels();if(G&&G.Z){buildImage();draw();lists();detail();cform()}}
 $('geo').onclick=()=>{if(!navigator.geolocation){$('geoNote').textContent=L('المتصفح لا يدعم تحديد الموقع.','This browser cannot share its position.');return}
  $('geoNote').textContent=L('جارٍ تحديد موقعك…','Finding your position…');
- navigator.geolocation.getCurrentPosition(p=>{const e=['موقعي الحالي','My position',p.coords.latitude,p.coords.longitude];if(PORTS.length>9)PORTS[9]=e;else PORTS.push(e);S.port=9;texts();$('port').value=9;$('geoNote').textContent=L('المسافات الآن من موقعك. لا يُرسَل موقعك إلى أي مكان.','Distances are now from your position. Your position is not sent anywhere.');changed()},
+ navigator.geolocation.getCurrentPosition(p=>{const e=['موقعي الحالي','My position',p.coords.latitude,p.coords.longitude];if(PORTS.length>NP)PORTS[NP]=e;else PORTS.push(e);S.port=NP;texts();$('port').value=NP;$('geoNote').textContent=L('المسافات الآن من موقعك. لا يُرسَل موقعك إلى أي مكان.','Distances are now from your position. Your position is not sent anywhere.');changed()},
   ()=>{$('geoNote').textContent=L('لم نتمكن من معرفة موقعك. تأكد من السماح بالموقع للمتصفح.','Could not get your position. Check that the browser is allowed to use location.')},{enableHighAccuracy:true,timeout:15000})};
 $('langBtn').onclick=()=>{lang=lang==='ar'?'en':'ar';texts();dayOpts()};
 // ---------- map history (day picker) ----------
@@ -692,7 +700,7 @@ new MutationObserver(()=>{if(G){buildImage();draw()}}).observe(document.document
 addEventListener('resize',()=>{if(G){size();draw()}});
 $('cDate').value=new Date().toISOString().slice(0,10);
 setTab('top');texts();fill();
-Promise.all([fetch('static.json').then(r=>r.json()),fetch('data.json',{cache:'no-cache'}).then(r=>r.json()),fetch('status.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({})),fetch('currents.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null),fetch('tuna.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null),fetch('sea.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null)]).then(([st,dy,ss,cu,tu,se])=>{try{prepSea(se)}catch(e){console.error(e)}T=tu&&tu.ssh?tu:null;const d=Object.assign({},st,dy,{checkedAt:ss.checkedAt,noaaError:!!ss.noaaError});D=d;try{prepCur(cu)}catch(e){console.error(e)}G=prep(d);score();size();texts();fill();LIVE={st,D:d,C,T,SEA};Promise.all([fetch('history/index.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{days:[]}).catch(()=>({days:[]})),fetch('seasons/index.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([h,s])=>{HIST=(h.days||[]).slice().sort();SEAS=s||{};dayOpts()})}).catch(err=>{$('detail').innerHTML=`<p>${L('لم تُحمَّل بيانات الخريطة. أعد تحميل الصفحة.','The map data could not load. Reload the page.')}</p>`;console.error(err)});
+Promise.all([fetch('static.json').then(r=>r.json()),fetch('data.json',{cache:'no-cache'}).then(r=>r.json()),fetch('status.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({})),fetch('currents.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null),fetch('tuna.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null),fetch('sea.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null)]).then(([st,dy,ss,cu,tu,se])=>{try{prepSea(se)}catch(e){console.error(e)}T=tu&&tu.ssh?tu:null;const d=Object.assign({},st,dy,{checkedAt:ss.checkedAt,noaaError:!!ss.noaaError});D=d;if(st.regVer===2)REGS=REGS2;try{prepCur(cu)}catch(e){console.error(e)}G=prep(d);score();size();texts();fill();LIVE={st,D:d,C,T,SEA};Promise.all([fetch('history/index.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{days:[]}).catch(()=>({days:[]})),fetch('seasons/index.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([h,s])=>{HIST=(h.days||[]).slice().sort();SEAS=s||{};dayOpts()})}).catch(err=>{$('detail').innerHTML=`<p>${L('لم تُحمَّل بيانات الخريطة. أعد تحميل الصفحة.','The map data could not load. Reload the page.')}</p>`;console.error(err)});
 })();
 </script>
 </body>

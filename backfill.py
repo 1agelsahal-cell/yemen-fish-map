@@ -121,6 +121,7 @@ def main():
     end = a.end or f"{a.year}-09-30"
     glat, glon, land = map_grid()
     sea = ~land
+    grid_id = f"{len(glon)}x{len(glat)}"   # days saved on an older, smaller grid are made again
     out_dir = os.path.join(SEAS, str(a.year))
     os.makedirs(out_dir, exist_ok=True)
     box = (float(glon[0]) - 0.2, float(glon[-1]) + 0.2, float(glat[0]) - 0.2, float(glat[-1]) + 0.2)
@@ -135,7 +136,11 @@ def main():
         d += timedelta(days=1)
         path = os.path.join(out_dir, f"{day}.json")
         if os.path.exists(path):
-            continue
+            try:
+                if json.load(open(path)).get("grid") == grid_id:
+                    continue
+            except Exception:
+                pass
         sst, sst_src = None, None
         if noaa_ok:
             try:
@@ -168,7 +173,7 @@ def main():
             src = np.zeros(land.shape, np.uint8)
             chl_src = "none"
         s_, c_ = U.encode(sst, blended, land)
-        rec = dict(sst=s_, chl=c_, chlSrcGrid=U.b64(src), sstDate=day, chlStart=day, chlEnd=day,
+        rec = dict(grid=grid_id, sst=s_, chl=c_, chlSrcGrid=U.b64(src), sstDate=day, chlStart=day, chlEnd=day,
                    copDate=day if c is not None else None, sstSrc=sst_src, chlSrc=chl_src,
                    sstBackup=sst_src.startswith("Met Office"))
         h = ssh.day(day)
