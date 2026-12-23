@@ -451,8 +451,12 @@ def main(force=False):
     except SystemExit:
         dtime = old.get("chlDaily")
     cop_due = os.environ.get("COPERNICUSMARINE_SERVICE_USERNAME") and old.get("copDate") != (datetime.now(timezone.utc) - timedelta(days=2)).strftime("%Y-%m-%d") and not old.get("copCheckedToday") == datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    if not force and old.get("sstTime") == sst_t and old.get("chlTime") == chl_t and old.get("chlDaily") == dtime and not cop_due and "chlSrcGrid" in old:
-        print("Nothing new.")
+    # a backup (OSTIA) day that is as new as NOAA's latest counts as up to date
+    sst_same = old.get("sstTime") == sst_t or (old.get("sstBackup") and old.get("sstDate", "") >= sst_t[:10])
+    if not force and sst_same and old.get("chlTime") == chl_t and old.get("chlDaily") == dtime and not cop_due and "chlSrcGrid" in old:
+        print("Nothing new from NOAA.")
+        # NOAA's temperature can fall a day or two behind; use OSTIA when it has a newer day
+        backup_build(static, old, path)
         return
     s, c, src, agree, info = build(static, sst_t, chl_t)
     chl_mid = datetime.fromisoformat(chl_t.replace("Z", "+00:00"))
@@ -468,6 +472,7 @@ def main(force=False):
     day = sst_t[:10]
     write_history(data, day)
     print(f"Wrote data for {day}.")
+    backup_build(static, data, path)   # only changes the map if OSTIA has a newer day
 
 
 def check_backup():
