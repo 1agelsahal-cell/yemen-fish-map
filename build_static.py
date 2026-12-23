@@ -35,9 +35,16 @@ def dec(s, ny, nx):
 def etopo(lat0, lat1, lon0, lon1):
     """ETOPO1 altitude (m, sea negative) as lat, lon, value arrays."""
     q = f"altitude%5B({lat0:.3f}):1:({lat1:.3f})%5D%5B({lon0:.3f}):1:({lon1:.3f})%5D"
-    for host in ("https://coastwatch.pfeg.noaa.gov", "https://upwell.pfeg.noaa.gov"):
-        url = f"{host}/erddap/griddap/etopo180.csv?{q}"
-        for i in range(4):
+    # ETOPO1 is a standard dataset on many ERDDAP servers; NOAA's main one refuses GitHub's runners
+    sources = [(h, "etopo180") for h in (
+        "https://coastwatch.pfeg.noaa.gov/erddap", "https://upwell.pfeg.noaa.gov/erddap",
+        "https://polarwatch.noaa.gov/erddap", "https://oceanwatch.pifsc.noaa.gov/erddap",
+        "https://coastwatch.noaa.gov/erddap", "https://pae-paha.pacioos.hawaii.edu/erddap",
+        "https://apdrc.soest.hawaii.edu/erddap", "https://erddap.marine.ie/erddap",
+        "https://www.ncei.noaa.gov/erddap", "https://erddap.ifremer.fr/erddap")]
+    for host, ds in sources:
+        url = f"{host}/griddap/{ds}.csv?{q}"
+        for i in range(2):
             try:
                 req = urllib.request.Request(url, headers={"User-Agent": "yemen-fish-map static builder"})
                 with urllib.request.urlopen(req, timeout=300) as r:
@@ -50,9 +57,9 @@ def etopo(lat0, lat1, lon0, lon1):
                 return lat, lon, val
             except Exception as e:
                 print(f"ETOPO1 {host} try {i + 1} failed: {str(e)[:160]}")
-                if getattr(e, "code", None) == 403:
+                if getattr(e, "code", None) in (403, 404, 400):
                     break
-                time.sleep(20 * (i + 1))
+                time.sleep(15)
     raise SystemExit("Could not download ETOPO1 depth from NOAA; nothing changed.")
 
 
