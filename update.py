@@ -320,7 +320,9 @@ def backup_build(static, old, path, force=False):
     if cop is not None:
         chl, src, agree, off = blend_chl(land, None, None, cop, None)
         s_, c_ = encode(sst, chl, land)
-        data.update(chl=c_, chlSrcGrid=b64(src), chlAgree=b64(agree), copDate=cday, copOffset=0.0)
+        # chlorophyll now comes from Copernicus alone, so drop the NOAA daily dates
+        data.update(chl=c_, chlSrcGrid=b64(src), chlAgree=b64(agree), copDate=cday, copOffset=0.0,
+                    chlDaily=None, chlDailyPrev=None)
     else:
         s_ = encode(sst, np.full(sst.shape, np.nan), land)[0]
     now = datetime.now(timezone.utc)
@@ -330,7 +332,7 @@ def backup_build(static, old, path, force=False):
     with open(path, "w") as f:
         json.dump(data, f, separators=(",", ":"))
     write_history(data, sday)
-    print(f"Wrote backup data for {sday} from Copernicus (NOAA unreachable).")
+    print(f"Wrote backup data for {sday} from Copernicus (OSTIA newer than NOAA, or NOAA unreachable).")
     return True
 
 
