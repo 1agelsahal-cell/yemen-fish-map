@@ -337,8 +337,15 @@ def backup_build(static, old, path, force=False):
 def write_history(data, day):
     hist = os.path.join(DOCS, "history")
     os.makedirs(hist, exist_ok=True)
-    with open(os.path.join(hist, f"{day}.json"), "w") as f:
-        json.dump({**{k: data[k] for k in ("sst", "chl", "chlSrcGrid", "sstDate", "chlStart", "chlEnd")},
+    fp = os.path.join(hist, f"{day}.json")
+    keep = {}
+    if os.path.exists(fp):   # keep sea height saved earlier for the same day
+        try:
+            keep = {k: v for k, v in json.load(open(fp)).items() if k == "ssh"}
+        except Exception:
+            keep = {}
+    with open(fp, "w") as f:
+        json.dump({**keep, **{k: data[k] for k in ("sst", "chl", "chlSrcGrid", "sstDate", "chlStart", "chlEnd")},
                    **{k: data[k] for k in ("copDate", "sstBackup", "sstSrc", "chlSrc") if data.get(k) is not None}},
                   f, separators=(",", ":"))
     cutoff = (datetime.fromisoformat(day) - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
