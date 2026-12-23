@@ -79,7 +79,16 @@ def main():
     glat = np.round(lat0 + STEP * np.arange(ny), 4)
     print(f"New grid {nx} x {ny} from {lon0} E, {lat0} N (old {ox} x {oy}, offset {a}, {b})")
 
-    alt = U.to_grid(*etopo(glat[0] - 0.05, glat[-1] + 0.05, glon[0] - 0.05, glon[-1] + 0.05), glat, glon)
+    cache = os.path.join(HERE, "etopo_wide.npz")
+    if os.path.exists(cache):
+        z = np.load(cache)
+        src = (z["lat"], z["lon"], z["alt"].astype(float))
+    else:
+        src = etopo(glat[0] - 0.05, glat[-1] + 0.05, glon[0] - 0.05, glon[-1] + 0.05)
+        np.savez_compressed(cache, lat=src[0], lon=src[1], alt=np.round(src[2]).astype(np.int16))
+    print(f"ETOPO lat {src[0].min():.2f}..{src[0].max():.2f}, lon {src[1].min():.2f}..{src[1].max():.2f}, "
+          f"alt {np.nanmin(src[2]):.0f}..{np.nanmax(src[2]):.0f}")
+    alt = U.to_grid(*src, glat, glon)
     land = alt > 0
     dep = np.where(land, 255, np.clip(np.round(np.nan_to_num(-alt, nan=1020) / 4), 0, 254)).astype(np.uint8)
     # keep the old boxes exactly as they were
